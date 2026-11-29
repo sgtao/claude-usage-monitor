@@ -39,17 +39,20 @@ export const segments = (
   const total = Math.max(0, Math.min(100, percent))
   const mine = Math.max(0, Math.min(total, gain))
   const cells = (p: number): number => Math.round((p / 100) * width)
-  const used = Math.min(width, cells(total))
-  const session = mine > 0 ? Math.min(used, Math.max(1, cells(mine))) : 0
+  // A nonzero share of this session always shows at least one cell.
+  const session = mine > 0 ? Math.min(width, Math.max(1, cells(mine))) : 0
+  const used = Math.min(width, Math.max(cells(total), session))
   return { account: used - session, session, free: width - used }
 }
 
 export const compact = (n: number): string =>
-  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
+  n >= 999_950 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
 
 export const until = (iso: string | undefined, now: number): string => {
   if (iso === undefined) return ''
-  const mins = Math.max(0, Math.round((Date.parse(iso) - now) / 60000))
+  const reset = Date.parse(iso)
+  if (Number.isNaN(reset)) return ''
+  const mins = Math.max(0, Math.round((reset - now) / 60000))
   const d = Math.floor(mins / 1440)
   const h = Math.floor((mins % 1440) / 60)
   const m = mins % 60
