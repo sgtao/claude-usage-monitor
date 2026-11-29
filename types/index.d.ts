@@ -12,7 +12,7 @@ declare module 'claude-code' {
   interface PluginState {
     'usage-monitor': {
       limits: Limit[]
-      base: Record<string, number>
+      baseline: Record<string, { percent: number; resetsAt?: string }>
       tokens: Tokens
       usd: number | null
       isHidden: boolean

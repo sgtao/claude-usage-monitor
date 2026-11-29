@@ -3,8 +3,10 @@ import type { Register } from 'claude-code'
 
 import type { Limit, Tokens } from '../types'
 
+import { nextBaseline, type Baseline } from './usage'
+
 const limits = atom({ plugin: 'usage-monitor', key: 'limits' } as const, [])
-const base = atom({ plugin: 'usage-monitor', key: 'base' } as const, {})
+const baseline = atom({ plugin: 'usage-monitor', key: 'baseline' } as const, {} as Record<string, Baseline>)
 const tokens = atom({ plugin: 'usage-monitor', key: 'tokens' } as const, {
   input: 0,
   output: 0,
@@ -59,9 +61,13 @@ export const register: Register = on => {
     await $.command.register({ name: 'usage-monitor', description: 'USAGE MONITOR の表示/非表示を切り替え' })
     const usage = await $.session.usage()
     await update($, limits, () => usage.rateLimits)
-    await update($, base, () =>
-      Object.fromEntries(usage.rateLimits.map(l => [l.kind, l.percentUsed])),
-    )
+    // Starting again in the same session keeps the existing baselines (only a new window resets them).
+    const now = await $.clock.now()
+    await update($, baseline, b => {
+      const out = { ...b }
+      for (const l of usage.rateLimits) out[l.kind] = nextBaseline(b[l.kind], l, now)
+      return out
+    })
     await update($, usd, () => usage.cost?.usd ?? null)
 
     return next(e)
@@ -69,10 +75,11 @@ export const register: Register = on => {
 
   on('session.measure', async ($, e, next) => {
     await update($, limits, () => e.rateLimits)
-    // The first reading seen for a window is this session's starting line.
-    await update($, base, b => {
+    // The first reading seen for a window is this session's starting line; a reset starts a new one.
+    const now = await $.clock.now()
+    await update($, baseline, b => {
       const out = { ...b }
-      for (const l of e.rateLimits) if (out[l.kind] === undefined) out[l.kind] = l.percentUsed
+      for (const l of e.rateLimits) out[l.kind] = nextBaseline(b[l.kind], l, now)
       return out
     })
     await update($, usd, () => e.cost?.usd ?? null)
@@ -104,7 +111,7 @@ export const register: Register = on => {
 
     const { Box, Button, Text } = $.ui.resolve(e)
     const lim: Limit[] = await read($, limits)
-    const b = await read($, base)
+    const b = await read($, baseline)
     const t: Tokens = await read($, tokens)
     const cost = await read($, usd)
     const now = await $.clock.now()
@@ -112,7 +119,7 @@ export const register: Register = on => {
     // 42 columns go to the label, numbers and reset time. `█` is drawn ~1.3 cells wide in the desktop
     // app's font, so only ~3/4 of the remaining columns are used for the bar to keep the row from overflowing.
     const width = Math.max(10, Math.min(45, Math.floor((e.props.bodyColumns - 42) * 0.75)))
-    const gain = (l: Limit): number => Math.max(0, l.percentUsed - (b[l.kind] ?? l.percentUsed))
+    const gain = (l: Limit): number => Math.max(0, l.percentUsed - (b[l.kind]?.percent ?? l.percentUsed))
     const total = t.input + t.output + t.cacheRead + t.cacheWrite
 
     return (
