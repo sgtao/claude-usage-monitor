@@ -141,7 +141,7 @@ GitHub を使わず、**zip ファイル 1 つ**で渡す方法です。社内�
    くわしい手順・困ったとき・消し方は、同梱の README.md と docs/share-and-install-guide.md を見てください。
    ```
 
-   > Windows の人には、2 行目の `~/claude-usage-monitor` を、**フォルダのフルパス**（例：`C:\Users\あなた\claude-usage-monitor`）に置き換えるよう伝えてください。
+   > Windows の人には、1 行目の `~/claude-usage-monitor` を、**フォルダのフルパス**（例：`C:\Users\あなた\claude-usage-monitor`）に置き換えるよう伝えてください。
 
 #### 新しい版を渡したくなったら
 
