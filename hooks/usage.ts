@@ -18,6 +18,8 @@ export const nextBaseline = (prev: Baseline | undefined, l: Limit, now: number):
     l.resetsAt !== undefined &&
     l.resetsAt !== prev.resetsAt &&
     Date.parse(prev.resetsAt) <= now
-  if (dropped || passed) return { percent: l.percentUsed, resetsAt: l.resetsAt }
-  return { percent: prev.percent, resetsAt: l.resetsAt }
+  // The reset time we keep is the one the baseline is tied to. It only moves on a new window, so a
+  // reading without a reset time, or one that arrives early, does not forget it.
+  if (dropped || passed) return { percent: l.percentUsed, resetsAt: l.resetsAt ?? prev.resetsAt }
+  return { percent: prev.percent, resetsAt: prev.resetsAt ?? l.resetsAt }
 }
