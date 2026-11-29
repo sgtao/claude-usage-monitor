@@ -162,7 +162,7 @@ export const register: Register = on => {
           <Text dimColor>out </Text>
           <Text>{compact(t.output)}</Text>
           <Text dimColor>cache </Text>
-          <Text>{compact(t.cacheRead)}</Text>
+          <Text>{compact(t.cacheRead + t.cacheWrite)}</Text>
           {cost !== null ? <Text dimColor>│ cost </Text> : null}
           {cost !== null ? <Text>${cost.toFixed(2)}</Text> : null}
         </Box>
