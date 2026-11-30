@@ -20,7 +20,7 @@ const tokens = atom({ plugin: 'usage-monitor', key: 'tokens' } as const, {
 })
 const usd = atom({ plugin: 'usage-monitor', key: 'usd' } as const, null)
 const isHidden = atom({ plugin: 'usage-monitor', key: 'isHidden' } as const, false)
-const limitCommand = atom({ plugin: 'usage-monitor', key: 'limitCommand' } as const, null as LimitCommand)
+const limitCommand = atom({ plugin: 'usage-monitor', key: 'limitCommand' } as const, null)
 
 const USAGE =
   '使い方：/usage-monitor（表示の切り替え）、/usage-monitor limit 10M、/usage-monitor limit off、/usage-monitor limit（確認）'
@@ -225,10 +225,10 @@ export const register: Register = on => {
       case 'show':
         return { text: await limitStatus($) }
       case 'off':
-        await update($, limitCommand, () => ({ kind: 'off' }))
+        await update($, limitCommand, () => ({ kind: 'off' as const }))
         return { text: 'lim の行を消しました。' }
       case 'set': {
-        await update($, limitCommand, () => ({ kind: 'set', value: c.value }))
+        await update($, limitCommand, () => ({ kind: 'set' as const, value: c.value }))
         const hidden = await read($, isHidden)
         return { text: `上限を ${compact(c.value)} にしました。${hidden ? '帯は非表示です。' : ''}` }
       }

@@ -17,13 +17,15 @@ const MAX_VALUE = 1_000_000_000
 /** 全角の英数字と記号（U+FF01〜U+FF5E）を半角にする。空白は直さない。 */
 const toHalf = (s: string): string => s.replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
 
-const invalid = (trimmed: string): LimitSetting => ({
+const invalid = (trimmed: string): ValueResult => ({
   kind: 'invalid',
   note: `lim not understood: "${trimmed.slice(0, 20)}" (use 1.5 or 10M; above 0, below 1000)`,
 })
 
+type ValueResult = { kind: 'ok'; value: number } | { kind: 'invalid'; note: string }
+
 /** 値を 1 つ読む（前後の空白は除いてある前提でなくてよい）。空や未設定は呼ぶ側で決める。 */
-const readValue = (raw: string): LimitSetting => {
+const readValue = (raw: string): ValueResult => {
   const trimmed = raw.trim()
   const m = VALUE.exec(toHalf(trimmed))
   if (m === null) return invalid(trimmed)
@@ -55,9 +57,10 @@ export const parseCommand = (args: string): Command => {
   const trimmed = args.trim()
   if (trimmed === '') return { kind: 'toggle' }
 
-  const m = /^(\S+)\s*([\s\S]*)$/.exec(trimmed)
-  const word = m === null ? '' : toHalf(m[1]).toLowerCase()
-  const rest = m === null ? '' : m[2].trim()
+  // trimmed has no leading space, so the first word ends at the first whitespace (-1: none).
+  const cut = trimmed.search(/\s/)
+  const word = toHalf(cut < 0 ? trimmed : trimmed.slice(0, cut)).toLowerCase()
+  const rest = cut < 0 ? '' : trimmed.slice(cut).trim()
   if (word !== 'limit') return { kind: 'usage' }
   if (rest === '') return { kind: 'show' }
   if (toHalf(rest).toLowerCase() === 'off') return { kind: 'off' }
