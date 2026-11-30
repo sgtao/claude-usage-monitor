@@ -28,7 +28,7 @@ Claude Code のプロンプト入力欄の上に **USAGE MONITOR** を表示す�
 ターミナルの Claude Code セッションで次を入力します。`<owner>` は、このリポジトリ（`claude-usage-monitor`）を置いている GitHub のユーザー名または組織名に置き換えてください。
 
 ```
-/plugin install usage-monitor --marketplace <owner>/claude-usage-monitor
+/plugin install usage-monitor --marketplace sgtao/claude-usage-monitor
 ```
 
 `Add marketplace?` には `y`、続くスコープ選択は Enter（user スコープ）で進めます。ローカルのフォルダから入れる場合は、`<owner>/claude-usage-monitor` の代わりにクローンしたフォルダのパスを指定できます。

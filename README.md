@@ -28,7 +28,7 @@ A mod (plugin name: `usage-monitor`) that shows a **USAGE MONITOR** above the pr
 In a Claude Code session in the terminal, enter the following. Replace `<owner>` with the GitHub user or organization name that hosts this repository (`claude-usage-monitor`).
 
 ```
-/plugin install usage-monitor --marketplace <owner>/claude-usage-monitor
+/plugin install usage-monitor --marketplace sgtao/claude-usage-monitor
 ```
 
 Answer `y` to `Add marketplace?`, and press Enter at the scope prompt that follows (user scope). To install from a local folder, give the path of the cloned folder instead of `<owner>/claude-usage-monitor`.
