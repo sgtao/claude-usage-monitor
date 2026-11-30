@@ -163,3 +163,11 @@ test('W4: an invalid env value gives a note only when no command is set', async 
   await cmd($, 'limit off')
   expect(await band($)).not.toContain('lim not understood')
 })
+
+test('W4: the lim text sits on the ses row, after the cost, not on its own row', async ($, on) => {
+  world(on, { v: usageOf(win(10)) })
+  await start($)
+  await cmd($, 'limit 10M')
+  await turn($)
+  expect(await band($)).toContain('$1.00│ lim 0.0%  150 / 10.0M')
+})

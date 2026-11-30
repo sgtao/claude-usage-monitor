@@ -207,10 +207,11 @@ export const register: Register = on => {
           <Text>{compact(t.cacheRead + t.cacheWrite)}</Text>
           {cost !== null ? <Text dimColor>│ cost </Text> : null}
           {cost !== null ? <Text>${cost.toFixed(2)}</Text> : null}
+          {limitSetting.kind === 'ok' ? <Text dimColor>│ </Text> : null}
+          {limitSetting.kind === 'ok' ? (
+            <Text color={limitRow.warn ? 'yellow' : undefined}>{limitRow.text}</Text>
+          ) : null}
         </Box>
-        {limitSetting.kind === 'ok' ? (
-          <Text color={limitRow.warn ? 'yellow' : undefined}>{limitRow.text}</Text>
-        ) : null}
         {limitSetting.kind === 'invalid' ? <Text dimColor>{limitSetting.note}</Text> : null}
       </Box>
     )
