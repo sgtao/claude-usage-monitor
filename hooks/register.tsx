@@ -3,7 +3,11 @@ import type { Register } from 'claude-code'
 
 import type { Limit, Tokens } from '../types'
 
+import { compact, limitLine, parseLimit } from './limit'
 import { nextBaseline, type Baseline } from './usage'
+
+// compact lives in limit.ts; re-exported so existing imports keep working.
+export { compact }
 
 const limits = atom({ plugin: 'usage-monitor', key: 'limits' } as const, [])
 const baseline = atom({ plugin: 'usage-monitor', key: 'baseline' } as const, {} as Record<string, Baseline>)
@@ -44,9 +48,6 @@ export const segments = (
   const used = Math.min(width, Math.max(cells(total), session))
   return { account: used - session, session, free: width - used }
 }
-
-export const compact = (n: number): string =>
-  n >= 999_950 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
 
 export const until = (iso: string | undefined, now: number): string => {
   if (iso === undefined) return ''
@@ -124,6 +125,12 @@ export const register: Register = on => {
     const width = Math.max(10, Math.min(45, Math.floor((e.props.bodyColumns - 42) * 0.75)))
     const gain = (l: Limit): number => Math.max(0, l.percentUsed - (b[l.kind]?.percent ?? l.percentUsed))
     const total = t.input + t.output + t.cacheRead + t.cacheWrite
+    // Read on every render, never stored: a change takes effect after Claude Code restarts.
+    const limitSetting = parseLimit(await $.env.get('CLAUDE_USAGE_SESSION_TOKEN_LIMIT').catch(() => undefined))
+    // Counted like ses but without cache reads: input + output + cache writes.
+    const limitRow = limitSetting.kind === 'ok'
+      ? limitLine(t.input + t.output + t.cacheWrite, limitSetting.value)
+      : { text: '', warn: false }
 
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
@@ -176,6 +183,10 @@ export const register: Register = on => {
           {cost !== null ? <Text dimColor>│ cost </Text> : null}
           {cost !== null ? <Text>${cost.toFixed(2)}</Text> : null}
         </Box>
+        {limitSetting.kind === 'ok' ? (
+          <Text color={limitRow.warn ? 'yellow' : undefined}>{limitRow.text}</Text>
+        ) : null}
+        {limitSetting.kind === 'invalid' ? <Text dimColor>{limitSetting.note}</Text> : null}
       </Box>
     )
   })
