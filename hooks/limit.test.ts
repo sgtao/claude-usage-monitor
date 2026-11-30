@@ -52,7 +52,7 @@ test('V2: unset means no value at all: missing, empty, or only spaces', () => {
 
 test('V3: the limit line text and the 80% warning', () => {
   const line = limitLine(161_700, 1_000_000)
-  expect(line.text).toBe('lim 16.2  161.7k / 1.0M')
+  expect(line.text).toBe('lim 161.7k / 1.0M')
   expect(line.warn).toBe(false)
 
   // Exactly 80% is not yellow.
@@ -60,7 +60,7 @@ test('V3: the limit line text and the 80% warning', () => {
   // Judged before rounding: 80.0004% is over 80, even though it shows as 80.0%.
   const over = limitLine(800_004, 1_000_000)
   expect(over.warn).toBe(true)
-  expect(over.text).toBe('lim 80.0  800.0k / 1.0M')
+  expect(over.text).toBe('lim 800.0k / 1.0M')
 })
 
 // v0.3.0 の色（一般の確認）：80% 超は橙、100% 超は赤。ちょうど 100% は赤にしない。

@@ -138,7 +138,7 @@ test('W4: the command limit shows on the band after a turn, and the ratio grows'
   await cmd($, 'limit 10M')
   await turn($)
   // 入力 100 + 出力 50 + キャッシュ書き込み 0 = 150
-  expect(await band($)).toContain('lim 0.0  150 / 10.0M')
+  expect(await band($)).toContain('lim 150 / 10.0M')
 })
 
 test('W4: the command wins over the env value; off hides the line and the env note', async ($, on) => {
@@ -146,9 +146,9 @@ test('W4: the command wins over the env value; off hides the line and the env no
   world(on, { v: usageOf(win(10)) })
   await start($)
   await turn($)
-  expect(await band($)).toContain('lim 0.0  150 / 2.0M')
+  expect(await band($)).toContain('lim 150 / 2.0M')
   await cmd($, 'limit 10M')
-  expect(await band($)).toContain('lim 0.0  150 / 10.0M')
+  expect(await band($)).toContain('lim 150 / 10.0M')
   await cmd($, 'limit off')
   expect(await band($)).not.toContain('lim ')
 })
@@ -169,5 +169,5 @@ test('W4: the lim text sits on the ses row, after the cost, not on its own row',
   await start($)
   await cmd($, 'limit 10M')
   await turn($)
-  expect(await band($)).toContain('$1.00│ lim 0.0  150 / 10.0M')
+  expect(await band($)).toContain('$1.00│ lim 150 / 10.0M')
 })
