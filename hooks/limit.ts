@@ -1,45 +1,70 @@
-// v0.2.2：CLAUDE_USAGE_SESSION_TOKEN_LIMIT の読み方と、上限に対する割合の行。
-// 描画から切り離してあり、読むのは描画のたびに行う（この関数は値を保存しない）。
+// v0.3.0：上限の読み方（環境変数とコマンドで共通）と、/usage-monitor の引数の解釈。
+// 描画から切り離してあり、どちらも値を保存しない。割合の行は v0.2.2 のまま。
 
 export type LimitSetting =
   | { kind: 'unset' }
   | { kind: 'ok'; value: number }
   | { kind: 'invalid'; note: string }
 
-/** 1000 のような整数、または 1,000 のような 3 桁区切り（単位なし）。 */
-const PLAIN = /^(\d+|\d{1,3}(?:,\d{3})+)$/
-/** 1K、1.5M のような単位つき。小数部は 3 桁まで。 */
-const UNIT = /^(\d+(?:\.\d{1,3})?)([kKmM])$/
-const UNIT_SCALE: Record<string, number> = { k: 1_000, m: 1_000_000 }
-/** 上限の割合を yellow にする境界（%）。ちょうど 80% は含めない。 */
+/** 上限に対する割合の行を yellow にする境界（%）。ちょうど 80% は含めない。 */
 const WARN_PERCENT = 80
+/** 単位は M（100 万トークン）だけ。小数部は 3 桁まで（0.001M = 1,000）。 */
+const VALUE = /^([0-9]+(?:\.[0-9]{1,3})?)[mM]?$/
+const MILLION = 1_000_000
+/** 1 以上、1,000,000,000 未満だけ受け付ける。 */
+const MAX_VALUE = 1_000_000_000
 
-const invalid = (raw: string): LimitSetting => ({
+/** 全角の英数字と記号（U+FF01〜U+FF5E）を半角にする。空白は直さない。 */
+const toHalf = (s: string): string => s.replace(/[\uFF01-\uFF5E]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+
+const invalid = (trimmed: string): LimitSetting => ({
   kind: 'invalid',
-  note: `lim not understood: "${raw.slice(0, 20)}" (use 1000, 1K, 1M)`,
+  note: `lim not understood: "${trimmed.slice(0, 20)}" (use 1.5 or 10M; above 0, below 1000)`,
 })
 
-/** 環境変数の値を読む。全角は NFKC で半角にしてから、10 進で数える。 */
-export const parseLimit = (raw: string | undefined): LimitSetting => {
-  if (raw === undefined) return { kind: 'unset' }
+/** 値を 1 つ読む（前後の空白は除いてある前提でなくてよい）。空や未設定は呼ぶ側で決める。 */
+const readValue = (raw: string): LimitSetting => {
   const trimmed = raw.trim()
-  if (trimmed === '') return { kind: 'unset' }
-
-  const text = trimmed.normalize('NFKC')
-  let value: number
-  const plain = PLAIN.exec(text)
-  const unit = UNIT.exec(text)
-  if (plain !== null) {
-    value = Number(plain[1].replace(/,/g, ''))
-  } else if (unit !== null) {
-    // Round after multiplying: 1.005K is 1004.9999… in floating point and must read as 1005.
-    value = Math.round(Number(unit[1]) * UNIT_SCALE[unit[2].toLowerCase()])
-  } else {
-    return invalid(trimmed)
-  }
-
-  if (!Number.isSafeInteger(value) || value < 1) return invalid(trimmed)
+  const m = VALUE.exec(toHalf(trimmed))
+  if (m === null) return invalid(trimmed)
+  // Round after multiplying: 1.005 * 1e6 is not exact in floating point and must read as 1,005,000.
+  const value = Math.round(Number(m[1]) * MILLION)
+  if (!Number.isSafeInteger(value) || value < 1 || value >= MAX_VALUE) return invalid(trimmed)
   return { kind: 'ok', value }
+}
+
+/** 環境変数の値を読む。未設定と空白だけは「未設定」（行を出さない）。 */
+export const parseLimit = (raw: string | undefined): LimitSetting => {
+  if (raw === undefined || raw.trim() === '') return { kind: 'unset' }
+  return readValue(raw)
+}
+
+export type Command =
+  | { kind: 'toggle' }
+  | { kind: 'show' }
+  | { kind: 'off' }
+  | { kind: 'set'; value: number }
+  | { kind: 'invalid'; note: string }
+  | { kind: 'usage' }
+
+/**
+ * /usage-monitor の引数を読む。語の区切りは空白（全角の空白を含む）。
+ * `limit` と `off` は大文字・小文字と全角・半角を区別しない。`limit` の後ろは全体を 1 つの値として読む。
+ */
+export const parseCommand = (args: string): Command => {
+  const trimmed = args.trim()
+  if (trimmed === '') return { kind: 'toggle' }
+
+  const m = /^(\S+)\s*([\s\S]*)$/.exec(trimmed)
+  const word = m === null ? '' : toHalf(m[1]).toLowerCase()
+  const rest = m === null ? '' : m[2].trim()
+  if (word !== 'limit') return { kind: 'usage' }
+  if (rest === '') return { kind: 'show' }
+  if (toHalf(rest).toLowerCase() === 'off') return { kind: 'off' }
+
+  const value = readValue(rest)
+  if (value.kind === 'ok') return { kind: 'set', value: value.value }
+  return { kind: 'invalid', note: value.note }
 }
 
 /** 1000 → "1.0k"、1,000,000 → "1.0M"、999,950 以上は M（表示の境界）。 */

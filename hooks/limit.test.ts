@@ -4,20 +4,20 @@ import { test, expect } from 'claude-code/testing'
 
 import { limitLine, parseLimit } from './limit'
 
-test('V1: accepted spellings read as decimal counts', () => {
+// v0.3.0（SPEC.md の W1）：単位は M だけ。1 以上 1,000 未満の M は不正（1000 も不正）。
+test('V1: accepted spellings read as counts in millions', () => {
   const cases: [string, number][] = [
-    ['1000', 1000],
-    ['1K', 1000],
-    ['1k', 1000],
-    ['1M', 1_000_000],
-    ['1m', 1_000_000],
+    ['10', 10_000_000],
+    ['10M', 10_000_000],
+    ['10m', 10_000_000],
+    ['1.5', 1_500_000],
     ['1.5M', 1_500_000],
-    ['1,000', 1000],
-    ['１０００', 1000],
-    ['１Ｋ', 1000],
-    ['１，０００', 1000],
-    ['  1K  ', 1000],
-    ['1.005K', 1005],
+    ['１０Ｍ', 10_000_000],
+    ['１．５', 1_500_000],
+    ['  2M  ', 2_000_000],
+    ['0.001', 1000],
+    ['1.005', 1_005_000],
+    ['999.999', 999_999_000],
   ]
   for (const [raw, value] of cases) {
     expect(parseLimit(raw)).toEqual({ kind: 'ok', value })
@@ -25,19 +25,22 @@ test('V1: accepted spellings read as decimal counts', () => {
 })
 
 test('V1: rejected values give a one-line note with the value cut to 20 characters', () => {
-  const bad = ['abc', '0', '-1', '1.5', '1.0001K', '1KB', '1G', '1e6', '1,00', '1 K', '"1M"', '99999999999999999']
+  const bad = [
+    '0', '0M', '0.000', '-1', '+1', '0.0001', '1000', '500000', '500K', '1,000',
+    '10 M', 'M', '.5', '1.', '1e3', '10MB', 'abc', '①', '²', '"1M"', '1G',
+  ]
   for (const raw of bad) {
     const got = parseLimit(raw)
     expect(got.kind).toBe('invalid')
   }
   expect(parseLimit('abc')).toEqual({
     kind: 'invalid',
-    note: 'lim not understood: "abc" (use 1000, 1K, 1M)',
+    note: 'lim not understood: "abc" (use 1.5 or 10M; above 0, below 1000)',
   })
   const long = 'x'.repeat(30)
   expect(parseLimit(long)).toEqual({
     kind: 'invalid',
-    note: `lim not understood: "${'x'.repeat(20)}" (use 1000, 1K, 1M)`,
+    note: `lim not understood: "${'x'.repeat(20)}" (use 1.5 or 10M; above 0, below 1000)`,
   })
 })
 
