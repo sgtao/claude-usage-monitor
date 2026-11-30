@@ -1,9 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import type { Limit, Tokens } from '../types'
+import type { Limit, LimitCommand, Tokens } from '../types'
 
-import { compact, limitLine, parseLimit } from './limit'
+import { compact, limitLine, parseCommand, parseLimit, type LimitSetting } from './limit'
 import { nextBaseline, type Baseline } from './usage'
 
 // compact lives in limit.ts; re-exported so existing imports keep working.
@@ -20,6 +20,10 @@ const tokens = atom({ plugin: 'usage-monitor', key: 'tokens' } as const, {
 })
 const usd = atom({ plugin: 'usage-monitor', key: 'usd' } as const, null)
 const isHidden = atom({ plugin: 'usage-monitor', key: 'isHidden' } as const, false)
+const limitCommand = atom({ plugin: 'usage-monitor', key: 'limitCommand' } as const, null as LimitCommand)
+
+const USAGE =
+  '使い方：/usage-monitor（表示の切り替え）、/usage-monitor limit 10M、/usage-monitor limit off、/usage-monitor limit（確認）'
 
 const LABEL: Record<string, string> = {
   five_hour: '5h',
@@ -58,6 +62,28 @@ export const until = (iso: string | undefined, now: number): string => {
   const h = Math.floor((mins % 1440) / 60)
   const m = mins % 60
   return d > 0 ? `${d}d${h}h` : `${h}h${String(m).padStart(2, '0')}m`
+}
+
+/**
+ * 上限の決め方。コマンドの指定があればそれを使い（環境変数の値も注意も見ない）、
+ * 解除中なら何も出さず、指定がなければ環境変数を読む。環境変数は保存しない。
+ */
+const effectiveLimit = async ($: any): Promise<LimitSetting> => {
+  const cmd: LimitCommand = await read($, limitCommand)
+  if (cmd === null) return parseLimit(await $.env.get('CLAUDE_USAGE_SESSION_TOKEN_LIMIT').catch(() => undefined))
+  if (cmd.kind === 'set') return { kind: 'ok', value: cmd.value }
+  return { kind: 'unset' }
+}
+
+/** `limit` だけのときの返答。 */
+const limitStatus = async ($: any): Promise<string> => {
+  const cmd: LimitCommand = await read($, limitCommand)
+  if (cmd !== null && cmd.kind === 'set') return `上限：${compact(cmd.value)}（出どころ：コマンド）`
+  if (cmd !== null) return '上限：なし（off）'
+  const env = parseLimit(await $.env.get('CLAUDE_USAGE_SESSION_TOKEN_LIMIT').catch(() => undefined))
+  if (env.kind === 'ok') return `上限：${compact(env.value)}（出どころ：環境変数）`
+  if (env.kind === 'invalid') return env.note
+  return '上限：なし'
 }
 
 export const register: Register = on => {
@@ -125,8 +151,7 @@ export const register: Register = on => {
     const width = Math.max(10, Math.min(45, Math.floor((e.props.bodyColumns - 42) * 0.75)))
     const gain = (l: Limit): number => Math.max(0, l.percentUsed - (b[l.kind]?.percent ?? l.percentUsed))
     const total = t.input + t.output + t.cacheRead + t.cacheWrite
-    // Read on every render, never stored: a change takes effect after Claude Code restarts.
-    const limitSetting = parseLimit(await $.env.get('CLAUDE_USAGE_SESSION_TOKEN_LIMIT').catch(() => undefined))
+    const limitSetting = await effectiveLimit($)
     // Counted like ses but without cache reads: input + output + cache writes.
     const limitRow = limitSetting.kind === 'ok'
       ? limitLine(t.input + t.output + t.cacheWrite, limitSetting.value)
@@ -191,9 +216,26 @@ export const register: Register = on => {
     )
   })
 
-  on('command.run', { command: 'usage-monitor' }, async $ => {
-    await update($, isHidden, h => !h)
-
-    return { text: 'USAGE MONITOR を切り替えました。' }
+  on('command.run', { command: 'usage-monitor' }, async ($, e) => {
+    const c = parseCommand(e.args)
+    switch (c.kind) {
+      case 'toggle':
+        await update($, isHidden, h => !h)
+        return { text: 'USAGE MONITOR を切り替えました。' }
+      case 'show':
+        return { text: await limitStatus($) }
+      case 'off':
+        await update($, limitCommand, () => ({ kind: 'off' }))
+        return { text: 'lim の行を消しました。' }
+      case 'set': {
+        await update($, limitCommand, () => ({ kind: 'set', value: c.value }))
+        const hidden = await read($, isHidden)
+        return { text: `上限を ${compact(c.value)} にしました。${hidden ? '帯は非表示です。' : ''}` }
+      }
+      case 'invalid':
+        return { text: `${c.note}\n指定は変えていません。` }
+      case 'usage':
+        return { text: USAGE }
+    }
   })
 }
