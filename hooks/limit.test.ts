@@ -2,7 +2,7 @@
 // CLAUDE_USAGE_SESSION_TOKEN_LIMIT の読み方と、割合の行の文字列・80% の境界を確かめる。
 import { test, expect } from 'claude-code/testing'
 
-import { limitLine, parseLimit } from './limit'
+import { limitColor, limitLine, parseLimit } from './limit'
 
 // v0.3.0（SPEC.md の W1）：単位は M だけ。1 以上 1,000 未満の M は不正（1000 も不正）。
 test('V1: accepted spellings read as counts in millions', () => {
@@ -61,4 +61,13 @@ test('V3: the limit line text and the 80% warning', () => {
   const over = limitLine(800_004, 1_000_000)
   expect(over.warn).toBe(true)
   expect(over.text).toBe('lim 80.0%  800.0k / 1.0M')
+})
+
+// v0.3.0 の色（一般の確認）：80% 超は橙、100% 超は赤。ちょうど 100% は赤にしない。
+test('V4: the line color is orange above 80%, red above 100%, none at or below 80%', () => {
+  expect(limitColor(limitLine(800_000, 1_000_000))).toBeUndefined()
+  expect(limitColor(limitLine(800_004, 1_000_000))).toBe('#ff8c00')
+  expect(limitColor(limitLine(1_000_000, 1_000_000))).toBe('#ff8c00')
+  expect(limitColor(limitLine(1_000_001, 1_000_000))).toBe('red')
+  expect(limitColor(limitLine(6_825_000, 1_000_000))).toBe('red')
 })

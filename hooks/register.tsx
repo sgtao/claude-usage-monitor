@@ -3,7 +3,7 @@ import type { Register } from 'claude-code'
 
 import type { Limit, LimitCommand, Tokens } from '../types'
 
-import { compact, limitLine, parseCommand, parseLimit, type LimitSetting } from './limit'
+import { compact, limitColor, limitLine, parseCommand, parseLimit, type LimitSetting } from './limit'
 import { nextBaseline, type Baseline } from './usage'
 
 // compact lives in limit.ts; re-exported so existing imports keep working.
@@ -155,7 +155,7 @@ export const register: Register = on => {
     // Counted like ses but without cache reads: input + output + cache writes.
     const limitRow = limitSetting.kind === 'ok'
       ? limitLine(t.input + t.output + t.cacheWrite, limitSetting.value)
-      : { text: '', warn: false }
+      : { text: '', warn: false, over: false }
 
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
@@ -209,7 +209,7 @@ export const register: Register = on => {
           {cost !== null ? <Text>${cost.toFixed(2)}</Text> : null}
           {limitSetting.kind === 'ok' ? <Text dimColor>│ </Text> : null}
           {limitSetting.kind === 'ok' ? (
-            <Text color={limitRow.warn ? 'yellow' : undefined}>{limitRow.text}</Text>
+            <Text color={limitColor(limitRow)}>{limitRow.text}</Text>
           ) : null}
         </Box>
         {limitSetting.kind === 'invalid' ? <Text dimColor>{limitSetting.note}</Text> : null}

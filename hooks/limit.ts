@@ -8,6 +8,10 @@ export type LimitSetting =
 
 /** 上限に対する割合の行を yellow にする境界（%）。ちょうど 80% は含めない。 */
 const WARN_PERCENT = 80
+/** 上限の割合を red にする境界（%）。ちょうど 100% は含めない。 */
+const OVER_PERCENT = 100
+/** 80% 超の色（橙）。 */
+const ORANGE = '#ff8c00'
 /** 単位は M（100 万トークン）だけ。小数部は 3 桁まで（0.001M = 1,000）。 */
 const VALUE = /^([0-9]+(?:\.[0-9]{1,3})?)[mM]?$/
 const MILLION = 1_000_000
@@ -78,10 +82,18 @@ export const compact = (n: number): string =>
  * 上限に対する行。割合は丸める前の値で 80% を判定し、表示は小数 1 桁。
  * 例：`lim 16.2%  161.7k / 1.0M`
  */
-export const limitLine = (used: number, limit: number): { text: string; warn: boolean } => {
+export const limitLine = (used: number, limit: number): { text: string; warn: boolean; over: boolean } => {
   const ratio = (used / limit) * 100
   return {
     text: `lim ${ratio.toFixed(1)}%  ${compact(used)} / ${compact(limit)}`,
     warn: ratio > WARN_PERCENT,
+    over: ratio > OVER_PERCENT,
   }
+}
+
+/** 行の色：100% 超は赤、80% 超は橙（ちょうど 100% は橙のまま）。80% 以下は既定の色。 */
+export const limitColor = (line: { warn: boolean; over: boolean }): string | undefined => {
+  if (line.over) return 'red'
+  if (line.warn) return ORANGE
+  return undefined
 }
