@@ -446,7 +446,9 @@ claude plugin enable usage-monitor
 bash scripts/install.sh --uninstall      # user に入れた場合
 ```
 
-プロジェクトに入れた場合は、そのプロジェクトのフォルダで `bash scripts/install.sh --uninstall --project .` を実行します。Windows は `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Uninstall`（Windows での実行は未確認）。
+プロジェクトに入れた場合は、そのプロジェクトのフォルダで `bash scripts/install.sh --uninstall --project .` を実行します。
+
+入っているかは、`bash scripts/install.sh --status` で確かめられます（何も変えません）。Windows は `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Uninstall`（Windows での実行は未確認）。
 
 #### 手順（手で行う）
 
