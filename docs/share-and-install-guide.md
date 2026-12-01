@@ -254,7 +254,7 @@ claude --plugin-dir <リポジトリのフォルダ>
 
 1. Claude Code に **何か話しかけて、返事が返ってくるまで待つ。**（例：「こんにちは」）
 2. 入力欄の**すぐ上**に、枠線つきの **USAGE MONITOR** が出れば成功です。
-   - 最初の返事が来るまでは、メーターが「waiting for the first rate-limit reading…」と出ます。これは正常です。
+   - 最初の返事が来るまでは、メーターが「waiting for the first rate-limit reading…」と出ます。これは正常です。（上限を指定しているときは、この文の代わりに `ul` の行が出ます）
 
 ### B-4. 画面の見方
 
@@ -289,7 +289,7 @@ claude --plugin-dir <リポジトリのフォルダ>
 | `Plugin "usage-monitor" not found in marketplace` | プラグイン名のつづり間違い。`usage-monitor`（ハイフン区切り）が正しい名前です。 |
 | `/plugin` が使えない／コマンドが無いと言われる | **デスクトップアプリの「Code」タブ**ではこのコマンドが使えません。**ターミナル**で入れてください。ターミナルで user スコープに入れておけば、デスクトップアプリの Code タブでも表示されます。 |
 | 入れたのに何も出ない | ① まず 1 回、Claude に話しかけて返事を待つ。② `/usage-monitor` で表示が切り替わるか試す（隠れている可能性）。③ いったん Claude Code を終了して、起動し直す。 |
-| メーターが `waiting for the first rate-limit reading…` のまま | サブスクリプション（Pro / Max など）でない場合は、レート制限の値が取れないため出ません。下の `ses` 行は出ます。 |
+| メーターが `waiting for the first rate-limit reading…` のまま | サブスクリプション（Pro / Max など）でない場合は、レート制限の値が取れないため出ません。下の `ses` 行は出ます。上限を指定しているときは、この文の代わりに `ul` の行が出ます。 |
 | zip で入れたのに急に動かなくなった（`claude plugin list` で `failed to load` や `cache-miss` と出る） | 解凍したフォルダを移動・削除・名前変更していませんか？ **元の場所・元の名前に戻せば、また `✔ enabled` に戻ります**（入れ直し不要）。削除してしまった場合は、zip をもう一度解凍して、同じ場所に置いてください。 |
 | GitHub に送れない（配る人側）：`Permission denied (publickey)` | SSH の設定がまだのときに出ます。`git@github.com:` の代わりに HTTPS 形式で登録し直します：`git remote set-url origin https://github.com/<ユーザー名>/claude-usage-monitor.git` その後 `git push -u origin main`。 |
 
@@ -348,6 +348,9 @@ Claude Code が画面に出している値（ステータスライン相当）�
 |---|---|
 | `/usage-monitor limit 10M` | 上限を 10.0M にします（`上限を 10.0M にしました。`） |
 | `/usage-monitor limit off` | 指定を解除し、`lim` の行を消します |
+| `/usage-monitor limit on` | 解除する前の値に戻します。覚えた値がなければ、環境変数の値に戻します（どちらもなければ、指定の方法を案内します） |
+
+`ul` の行（上限を指定しているとき）は、5h / 7d の行の下に出る横棒です。数えるのは入力・出力・キャッシュ書き込みの合計で、割合は小数 1 桁で切り捨てます。棒と割合は、80% 以下がマゼンタ、80% 超が橙、100% 超が赤です。注意：サブエージェントの分は入らず、値はターンの終わりにだけ増えます。中断やエラーのターンは数えられないことがあります。接続先が使用量を返さないと、0.0% のままです（閉鎖環境での動きは未確認）。数えるのはこの会話だけで、起動し直すと 0 に戻ります（`/clear`・`/resume` の後は未確認）。日や月の上限ではありません。
 | `/usage-monitor limit` | 今の上限を確認します（指定がなければ、環境変数の値を見ます） |
 
 - 指定は、このセッションの中だけ有効です。ファイルには書きません。
