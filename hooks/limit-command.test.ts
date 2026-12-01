@@ -55,7 +55,7 @@ const PROPS = {
   bodyColumns: 100, scroll: { offset: 0, bodyRows: 19 }, view: {},
 }
 const BAND = { plugin: 'usage-monitor', component: 'AbovePrompt', surface: 'terminal' } as const
-const USAGE_TEXT = '使い方：/usage-monitor（表示の切り替え）、/usage-monitor limit 10M、/usage-monitor limit off、/usage-monitor limit（確認）'
+const USAGE_TEXT = '使い方：/usage-monitor（表示の切り替え）、/usage-monitor limit 10M、/usage-monitor limit off、/usage-monitor limit on、/usage-monitor limit（確認）'
 
 const world = (on: any, usage: { v: any }) => {
   mock.clock(on, { now: Date.parse('2026-11-29T00:00:00Z') })
