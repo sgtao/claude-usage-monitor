@@ -44,6 +44,9 @@ Claude Code のプロンプト入力欄の上に **USAGE MONITOR** を表示す�
 bash scripts/install.sh                  # ユーザー: ~/.claude/plugins/claude-usage-monitor へコピー（user スコープ）
 bash scripts/install.sh --project [DIR]  # リポジトリ: DIR(省略時はカレント)/.claude/plugins/claude-usage-monitor へコピー（project スコープ）
 bash scripts/install.sh --target DIR     # 任意: DIR/claude-usage-monitor へコピー（user スコープ）
+bash scripts/install.sh --uninstall      # このプラグインだけを外す（user。--project DIR / --target DIR も可）
+bash scripts/install.sh --status         # 状態を表示（読み取りだけ）
+bash scripts/install.sh --zip [FILE]     # Claude Desktop にアップロードする ZIP を作る（既定: dist/usage-monitor-<版>.zip）
 ```
 
 | オプション | 意味 |
@@ -53,6 +56,12 @@ bash scripts/install.sh --target DIR     # 任意: DIR/claude-usage-monitor へ�
 | `--dry-run` | 何も変更せず、実行内容だけ表示 |
 
 - プラグインはコピー先から読み込まれます。インストール後にコピー先を移動・削除しないでください。
+- `--uninstall` は、このプラグインの記録と登録を `claude` で外し、コピーしたファイルを消します（どの登録もそのフォルダを指していない場合だけ。`.git` のあるフォルダは消しません）。アカウントの版 `usage-monitor@synced` は消さず、消し方を表示します。
+- Windows では `scripts\install.ps1` を、同じオプションで使えます（例：`powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Uninstall`）。Windows PowerShell 5.1 が必要です。Windows での実行はまだ確かめていません。
+
+### Claude Desktop に ZIP でアップロードする
+
+`bash scripts/install.sh --zip` で、`dist/usage-monitor-<版>.zip` ができます。中身は `claude-usage-monitor/` フォルダ 1 つです。Claude Desktop で Customize > Plugins > Add > Upload plugin を選び、この ZIP を指定します。手元の同じ名前のプラグインがあると、そちらが優先されます。反映には `/reload-plugins` か起動し直しが必要です。
 - マーケットプレイス名 `claude-usage-monitor` の登録は 1 つだけです（user / project 共通）。既に別の登録元（GitHub など）で入れている場合は、実行前の表示で警告し、登録先が付け替わります。
 - `--project` の設定は `<DIR>/.claude/settings.json` に絶対パスで書かれます。チームで共有する場合は、各自が `install.sh` を実行してください。
 - 更新するときは、新しい内容を取得したうえで同じコマンドをもう一度実行し、`/reload-plugins` を入力します。

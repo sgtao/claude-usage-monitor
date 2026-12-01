@@ -3,6 +3,17 @@
 この mod の変更履歴です。版は `.claude-plugin/plugin.json` の `version` と合わせています。
 
 -----
+## 0.3.1 - [2026.12.01]
+
+### インストーラーの拡充
+- `scripts/install.sh --zip [FILE]`：Claude Desktop の Upload plugin に使う ZIP を作ります（既定は `dist/usage-monitor-<版>.zip`）。作る前に validate し、作った後に中身を確かめます。不合格なら ZIP を残しません。
+- `scripts/install.sh --uninstall`：このプラグインだけを外します（user。`--project DIR`、`--target DIR` も可）。`usage-monitor@synced` は消しません。
+- `scripts/install.sh --status`：状態を表示します（読み取りだけ）。
+- 導入の後に、登録の確認（読み込みエラーがないか）を表示します。
+- `scripts/install.ps1`：Windows 用です。インストール、アンインストール、ZIP、状態の表示に対応します（Windows PowerShell 5.1 が必要。Windows での実行は未確認）。
+- `.gitattributes`：`*.sh` を LF に固定します。
+
+-----
 ## 0.3.0 - [2026.11.30]
 
 ### 上限の指定（起動中）

@@ -90,6 +90,8 @@ Claude Code の入力欄の上に「使った量のメーター」を出す、**
 
 GitHub を使わず、**zip ファイル 1 つ**で渡す方法です。社内だけ・知り合いだけに渡したいときに向いています。
 
+> **おすすめ（v0.3.1 から）**：リポジトリのフォルダで `bash scripts/install.sh --zip` を実行すると、`dist/usage-monitor-<版>.zip` ができます。中身の確認と、未コミットの変更の確認を自動で行います。下の手順は、手で作る方法です。
+
 > **しくみ**：zip の中身は「プラグイン本体」と「配布元の目録（`.claude-plugin/marketplace.json`）」が入った 1 つのフォルダです。受け取った人が、そのフォルダを Claude Code に「ここが配布元です」と登録するだけで、GitHub と同じように入れられます。
 
 #### 手順
@@ -436,7 +438,17 @@ claude plugin enable usage-monitor
 
 プラグインを完全に取り除きます。
 
-#### 手順
+#### 手順（おすすめ：インストーラーを使う）
+
+クローンしたフォルダ（`claude-usage-monitor`）がある場合は、次の 1 行で、このプラグインだけを外せます。
+
+```bash
+bash scripts/install.sh --uninstall      # user に入れた場合
+```
+
+プロジェクトに入れた場合は、そのプロジェクトのフォルダで `bash scripts/install.sh --uninstall --project .` を実行します。Windows は `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Uninstall`（Windows での実行は未確認）。
+
+#### 手順（手で行う）
 
 1. **ターミナルを開く。**（E-2 の手順 1 と同じ）
 2. **次の 1 行を貼り付けて Enter。**

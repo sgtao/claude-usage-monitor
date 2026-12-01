@@ -294,6 +294,15 @@ for word in '-Project' '-Target' '-Uninstall' '-Zip' '-Status' '-Yes' '-NoRegist
 done
 if [[ -z "${missing}" ]]; then ok "機能の一覧が揃う"; else ng "足りないもの:${missing}"; fi
 
+echo "[19] 文書と版（v0.3.1）：使い方が 3 つの文書と CHANGELOG に書かれ、版は 0.3.1"
+docs_ok=1
+for f in README.md README.ja.md docs/share-and-install-guide.md; do
+  for word in '--zip' '--uninstall' '--status'; do grep -q -- "${word}" "${ROOT}/${f}" || docs_ok=0; done
+done
+grep -q '0.3.1' "${ROOT}/CHANGELOG.md" || docs_ok=0
+grep -q '"version": "0.3.1"' "${ROOT}/.claude-plugin/plugin.json" || docs_ok=0
+if [[ ${docs_ok} -eq 1 ]]; then ok "文書の使い方と版 0.3.1 が揃う"; else ng "文書または版に、使い方や 0.3.1 がない"; fi
+
 echo ""
 echo "結果: ${pass} 件合格、${fail} 件不合格"
 [[ "${fail}" -eq 0 ]]

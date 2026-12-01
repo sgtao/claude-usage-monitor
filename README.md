@@ -44,6 +44,9 @@ From the folder where you cloned the repository (or extracted a tarball), you ca
 bash scripts/install.sh                  # user: copy to ~/.claude/plugins/claude-usage-monitor (user scope)
 bash scripts/install.sh --project [DIR]  # repository: copy to DIR (default: current directory)/.claude/plugins/claude-usage-monitor (project scope)
 bash scripts/install.sh --target DIR     # any: copy to DIR/claude-usage-monitor (user scope)
+bash scripts/install.sh --uninstall      # remove only this plugin (user scope; --project DIR / --target DIR also work)
+bash scripts/install.sh --status         # show the state (read only)
+bash scripts/install.sh --zip [FILE]     # make a ZIP for Claude Desktop (default: dist/usage-monitor-<version>.zip)
 ```
 
 | Option | Meaning |
@@ -53,6 +56,12 @@ bash scripts/install.sh --target DIR     # any: copy to DIR/claude-usage-monitor
 | `--dry-run` | Change nothing; only show what would be done |
 
 - The plugin is loaded from the install location. Do not move or delete it after installing.
+- `--uninstall` removes this plugin's record and registration through `claude`, then the copied files (only when no registration still points at them, and never a folder with `.git`). It does not touch the account copy `usage-monitor@synced`; the script shows how to disable or remove it.
+- On Windows, use `scripts\install.ps1` with the same options (for example `powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -Uninstall`). Windows PowerShell 5.1 is required; it has not been run on Windows yet.
+
+### Claude Desktop: upload a ZIP
+
+`bash scripts/install.sh --zip` makes `dist/usage-monitor-<version>.zip`, with the `claude-usage-monitor/` folder as the only top-level entry. In Claude Desktop, choose Customize > Plugins > Add > Upload plugin, then select the ZIP. A same-named plugin installed from your computer takes precedence over the account copy, and `/reload-plugins` or a restart is needed to apply changes.
 - Only one registration exists for the marketplace name `claude-usage-monitor` (shared by user and project scopes). If it is already registered from another source (such as GitHub), the script warns you before running, and the registration is repointed.
 - The `--project` setting is written to `<DIR>/.claude/settings.json` with an absolute path. When sharing with a team, have each person run `install.sh`.
 - To update, fetch the new content, run the same command again, and enter `/reload-plugins`.
