@@ -221,6 +221,64 @@ else
   ng ".git のあるコピー先の扱いが不合格（終了 ${rc}）"
 fi
 
+echo "[12] --status は何も変えず、状態を表示する"
+iso_new
+iso_run bash "${INSTALL}" -y >/dev/null 2>&1
+before="$(snap)"
+iso_run bash "${INSTALL}" --status >"${ISO}/st.log" 2>&1; rc=$?
+if [[ ${rc} -eq 0 && "${before}" == "$(snap)" ]] && grep -q 'usage-monitor@claude-usage-monitor' "${ISO}/st.log" && grep -q 'user' "${ISO}/st.log"; then
+  ok "--status は指紋が一致し、user の記録を表示する"
+else
+  ng "--status（終了 ${rc}）で変わった、または表示がない"
+fi
+
+echo "[13] --status は、読み込みエラーがあると警告する"
+mv "${ISO}/fakehome/.claude/plugins/claude-usage-monitor" "${ISO}/moved" 2>/dev/null
+iso_run bash "${INSTALL}" --status >"${ISO}/st2.log" 2>&1
+if grep -q '読み込みエラー' "${ISO}/st2.log"; then
+  ok "コピー先がないとき、読み込みエラーを警告する"
+else
+  ng "読み込みエラーの警告がない"
+fi
+
+echo "[14] シェルスクリプトは LF に固定される（.gitattributes）"
+if [[ "$(git -C "${ROOT}" check-attr eol -- scripts/install.sh | awk -F': ' '{print $3}')" == "lf" ]]; then
+  ok "scripts/install.sh は eol=lf"
+else
+  ng "scripts/install.sh の eol が lf ではない（.gitattributes がない）"
+fi
+
+echo "[15] 導入後に登録を確かめ、結果を表示する"
+iso_new
+out="$(iso_run bash "${INSTALL}" -y 2>&1)"
+if grep -q '登録の確認：問題ありません' <<<"${out}"; then
+  ok "導入の後に、登録の確認が合格と表示される"
+else
+  ng "導入後の登録の確認の表示がない"
+fi
+
+echo "[16] インストールの 5 通り（既定、--project、--target、--no-register、--dry-run）"
+iso_new
+r1=0; iso_run bash "${INSTALL}" -y >/dev/null 2>&1 || r1=1
+iso_new
+iso_run bash "${INSTALL}" --project "${ISO}/proj" -y >/dev/null 2>&1 || r1=1
+[[ -d "${ISO}/proj/.claude/plugins/claude-usage-monitor" ]] || r1=1
+iso_new
+iso_run bash "${INSTALL}" --target "${ISO}/tgt" -y >/dev/null 2>&1 || r1=1
+[[ -d "${ISO}/tgt/claude-usage-monitor" ]] || r1=1
+iso_new
+iso_run bash "${INSTALL}" --no-register -y >/dev/null 2>&1 || r1=1
+[[ -d "${ISO}/fakehome/.claude/plugins/claude-usage-monitor" ]] || r1=1
+! grep -qs 'usage-monitor' "${ISO}/fakehome/.claude/settings.json" || r1=1
+iso_new
+iso_run bash "${INSTALL}" --dry-run -y >/dev/null 2>&1 || r1=1
+[[ ! -e "${ISO}/fakehome/.claude/plugins/claude-usage-monitor" ]] || r1=1
+if [[ ${r1} -eq 0 ]]; then
+  ok "5 通りがすべて期待どおり（コピー先、登録、--no-register は登録なし、--dry-run は何も作らない）"
+else
+  ng "インストールの 5 通りのどれかが期待と違う"
+fi
+
 echo ""
 echo "結果: ${pass} 件合格、${fail} 件不合格"
 [[ "${fail}" -eq 0 ]]

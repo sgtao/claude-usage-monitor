@@ -10,6 +10,8 @@
 #   bash scripts/install.sh --project [DIR]     # リポジトリ: DIR(省略時はカレント)/.claude/plugins へコピー → project スコープで登録
 #   bash scripts/install.sh --target DIR        # 任意: DIR へコピー → user スコープで登録
 #   bash scripts/install.sh --zip [FILE]        # Claude Desktop にアップロードする ZIP を作る（既定: dist/usage-monitor-<版>.zip）
+#   bash scripts/install.sh --uninstall [--project [DIR] | --target DIR]   # このプラグインだけを外す
+#   bash scripts/install.sh --status [--project [DIR]]   # 入っている状態を表示（読み取りだけ）
 #   bash scripts/install.sh --help              # ヘルプ表示
 #
 # Options:
@@ -32,6 +34,7 @@ ASSUME_YES=0       # -y / --yes で 1
 DRY_RUN=0          # --dry-run で 1
 REGISTER=1         # --no-register で 0
 UNINSTALL=0        # --uninstall で 1（このプラグインだけを外す）
+STATUS=0           # --status で 1（読み取りだけ。何も変えない）
 ZIP_MODE=0         # --zip で 1（Claude Desktop にアップロードする ZIP を作る）
 ZIP_OUT=""         # --zip の出力先（省略時は dist/usage-monitor-<版>.zip）
 ZIP_ITEMS=".claude-plugin hooks types docs scripts assets README.md README.ja.md LICENSE"   # ZIP に入れるもの
@@ -60,6 +63,8 @@ Usage:
   bash scripts/install.sh --project [DIR]  DIR(省略時はカレント)/.claude/plugins へコピーし、project スコープで登録
   bash scripts/install.sh --target DIR     DIR へコピーし、user スコープで登録
   bash scripts/install.sh --zip [FILE]     Claude Desktop にアップロードする ZIP を作る（既定: dist/usage-monitor-<版>.zip）
+  bash scripts/install.sh --uninstall      このプラグインだけを外す（user。--project DIR / --target DIR も可）
+  bash scripts/install.sh --status         入っている状態を表示（何も変えない。--project DIR も可）
   bash scripts/install.sh --help           このヘルプを表示
 
 Options:
@@ -212,6 +217,96 @@ build_zip() {
   return 0
 }
 
+
+# ─── 状態の表示（読み取りだけ。何も変えない） ─────────────────────────────────
+show_status() {
+  local market="$1" plugin="$2" pdir="$3"
+  local id="${plugin}@${market}" base dest cache_root="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/plugins/cache/${market}" list
+
+  echo ""
+  info "状態（読み取りだけ。何も変えません）: ${id}"
+  if command -v claude &>/dev/null; then
+    list="$(plugin_list)"
+    if grep -q "\"id\":[[:space:]]*\"${id}\"" <<<"${list}"; then
+      if command -v python3 &>/dev/null; then
+        local detail
+        detail="$(python3 -c '
+import json, sys
+ident = sys.argv[1]
+for p in json.load(sys.stdin):
+    if p.get("id") == ident:
+        print("記録: scope=%s version=%s enabled=%s" % (p.get("scope"), p.get("version"), p.get("enabled")))
+        print("  読み込み元: %s" % (p.get("readFromFolder") or p.get("installPath") or "（不明）"))
+        if p.get("errors"):
+            print("  読み込みエラー: " + "; ".join(p["errors"]))
+' "${id}" <<<"${list}" 2>/dev/null || true)"
+        while IFS= read -r line; do
+          case "${line}" in
+            *読み込みエラー*) warn "${line}" ;;
+            *)                info "${line}" ;;
+          esac
+        done <<<"${detail}"
+        if grep -q '読み込みエラー' <<<"${detail}"; then
+          warn "読み込みエラーがあります。コピー先を移動・削除していないか確かめてください"
+        fi
+      else
+        info "記録: あり（python3 がないため、詳細は省きます）"
+      fi
+    else
+      info "記録: なし（このプラグインは claude に入っていません）"
+    fi
+    if grep -q '"usage-monitor@synced"' <<<"${list}"; then
+      info "アカウントの版: usage-monitor@synced があります（消す方法は --uninstall の表示を見てください）"
+    fi
+    if grep -q "\"name\":[[:space:]]*\"${market}\"" <<<"$(mkt_list)"; then
+      info "登録: ${market} あり"
+    else
+      info "登録: なし"
+    fi
+  else
+    warn "claude コマンドが見つかりません（記録と登録は確かめられません）"
+  fi
+
+  base="${CLAUDE_PLUGINS_DIR:-$PLUGINS_DIR_DEFAULT}"
+  dest="${base}/${market}"
+  if [[ -d "${dest}" ]]; then info "コピー（user 既定の場所）: あり（${dest}）"; else info "コピー（user 既定の場所）: なし"; fi
+  if [[ -n "${pdir}" ]]; then
+    if [[ -d "${pdir}/.claude/plugins/${market}" ]]; then
+      info "コピー（project）: あり（${pdir}/.claude/plugins/${market}）"
+    else
+      info "コピー（project）: なし（${pdir}）"
+    fi
+  fi
+  if [[ -d "${cache_root}" ]]; then info "キャッシュ: あり（${cache_root}）"; else info "キャッシュ: なし"; fi
+  return 0
+}
+
+# ─── 導入後の登録の確認（読み込みエラーがないかを見る） ───────────────────────────
+post_install_check() {
+  local id="$1" list
+  if ! command -v python3 &>/dev/null; then
+    info "登録の確認：python3 がないため省きます"
+    return 0
+  fi
+  list="$(plugin_list)"
+  local code=0
+  python3 -c '
+import json, sys
+ident = sys.argv[1]
+found = [p for p in json.load(sys.stdin) if p.get("id") == ident]
+if not found:
+    sys.exit(2)
+if any(p.get("errors") for p in found):
+    sys.exit(1)
+' "${id}" <<<"${list}" 2>/dev/null || code=$?
+  case "${code}" in
+    0) success "登録の確認：問題ありません（${id}）" ;;
+    1) warn "登録の確認：読み込みエラーがあります（${id}）。--status で確かめてください" ;;
+    *) warn "登録の確認：一覧に見つかりません（${id}）。/reload-plugins の後に、もう一度確かめてください" ;;
+  esac
+  return 0
+}
+
 # ─── アンインストール（このプラグインだけ） ───────────────────────────────────
 # 1. CLI でプラグインの記録を外す（JSON は直接書かない）
 # 2. CLI で登録を外す。claude のスコープは一時フォルダかリポジトリから実行する（ホームだと登録が残るため）
@@ -349,6 +444,7 @@ main() {
         if [[ $# -lt 2 || "$2" == -* ]]; then error "--target にはディレクトリを指定してください"; exit 1; fi
         TARGET_DIR="$2"; shift ;;
       --uninstall) UNINSTALL=1 ;;
+      --status)    STATUS=1 ;;
       --zip)
         ZIP_MODE=1
         if [[ $# -gt 1 && "$2" != -* ]]; then ZIP_OUT="$2"; shift; fi ;;
@@ -366,6 +462,10 @@ main() {
   fi
   if [[ "${ZIP_MODE}" -eq 1 && "${UNINSTALL}" -eq 1 ]]; then
     error "--zip と --uninstall は同時に指定できません"
+    exit 1
+  fi
+  if [[ "${STATUS}" -eq 1 && ( "${ZIP_MODE}" -eq 1 || "${UNINSTALL}" -eq 1 ) ]]; then
+    error "--status は --zip や --uninstall と同時に指定できません"
     exit 1
   fi
   if [[ "${UNINSTALL}" -eq 1 && "${REGISTER}" -eq 0 ]]; then
@@ -394,6 +494,14 @@ main() {
     ver="$(json_first_string "${root}/.claude-plugin/plugin.json" version)"
     if [[ -z "${ver}" ]]; then error "版を plugin.json から読み取れませんでした"; exit 1; fi
     build_zip "${root}" "${ver}" || exit 1
+    exit 0
+  fi
+
+  # --status は読み取りだけ
+  if [[ "${STATUS}" -eq 1 ]]; then
+    local st_pdir=""
+    if [[ "${MODE}" == "project" ]]; then st_pdir="${PROJECT_DIR:-$(pwd -P)}"; fi
+    show_status "${market_name}" "${plugin_name}" "${st_pdir}"
     exit 0
   fi
 
@@ -516,6 +624,7 @@ main() {
       exit 1
     fi
     success "登録完了: ${plugin_name}@${market_name}（スコープ: ${scope}）"
+    post_install_check "${plugin_name}@${market_name}"
     info "起動中の Claude Code では /reload-plugins を入力するか、起動し直してください"
     if [[ "${MODE}" == "project" ]]; then
       info "project スコープの設定は ${PROJECT_DIR}/.claude/settings.json に書かれます（コピー先は絶対パスで記録されます）"
