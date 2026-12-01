@@ -31,6 +31,7 @@ TARGET_DIR=""      # --target のコピー先
 ASSUME_YES=0       # -y / --yes で 1
 DRY_RUN=0          # --dry-run で 1
 REGISTER=1         # --no-register で 0
+UNINSTALL=0        # --uninstall で 1（このプラグインだけを外す）
 ZIP_MODE=0         # --zip で 1（Claude Desktop にアップロードする ZIP を作る）
 ZIP_OUT=""         # --zip の出力先（省略時は dist/usage-monitor-<版>.zip）
 ZIP_ITEMS=".claude-plugin hooks types docs scripts assets README.md README.ja.md LICENSE"   # ZIP に入れるもの
@@ -211,6 +212,125 @@ build_zip() {
   return 0
 }
 
+# ─── アンインストール（このプラグインだけ） ───────────────────────────────────
+# 1. CLI でプラグインの記録を外す（JSON は直接書かない）
+# 2. CLI で登録を外す。claude のスコープは一時フォルダかリポジトリから実行する（ホームだと登録が残るため）
+# 3. 登録がもう指していないときだけ、コピー先を消す（.git があるもの、登録が残るものは消さない）
+# 4. このプラグインの記録が 0 件になったら、キャッシュを消す
+# synced（アカウントの版）は消さず、消し方だけ表示する。
+plugin_list()  { claude plugin list --json 2>/dev/null || true; }
+mkt_list()     { claude plugin marketplace list --json 2>/dev/null || true; }
+
+uninstall_plugin() {
+  local root="$1" market="$2" plugin="$3" mode="$4" pdir="$5" tdir="$6"
+  local id="${plugin}@${market}" scope base dest run_dir tmpdir="" out rc kept=0
+  local cache_root="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/plugins/cache/${market}"
+
+  command -v claude &>/dev/null || { error "claude コマンドが見つかりません。何も消しませんでした"; return 1; }
+
+  case "${mode}" in
+    user)    scope="user";    base="${CLAUDE_PLUGINS_DIR:-$PLUGINS_DIR_DEFAULT}" ;;
+    target)  scope="user";    base="${tdir}" ;;
+    project)
+      scope="project"
+      [[ -n "${pdir}" ]] || pdir="$(pwd -P)"
+      if [[ ! -d "${pdir}" ]]; then error "リポジトリのディレクトリが存在しません: ${pdir}"; return 1; fi
+      pdir="$(abs_dir "${pdir}")"
+      base="${pdir}/.claude/plugins" ;;
+  esac
+  dest="${base}/${market}"
+  if [[ "${scope}" == "project" ]]; then
+    run_dir="${pdir}"
+  else
+    tmpdir="$(mktemp -d)"
+    run_dir="${tmpdir}"
+    trap 'rm -rf "${tmpdir}"' RETURN
+  fi
+
+  echo ""
+  info "モード      : ${mode}（スコープ: ${scope}）"
+  info "消すもの    : プラグイン ${id} の ${scope} 側の記録と、登録 ${market}（${scope}）"
+  if [[ -d "${dest}" ]]; then info "コピー先    : ${dest}（登録が残っていなければ消す）"; fi
+  info "キャッシュ  : ${cache_root}（このプラグインの記録が 0 件のときだけ）"
+  if grep -q '"usage-monitor@synced"' <<<"$(plugin_list)"; then
+    info "アカウントの版 usage-monitor@synced は消しません。消すには、このマシンだけなら claude plugin disable usage-monitor@synced、アカウントからなら Customize > Plugins の Remove"
+  fi
+  echo ""
+
+  if [[ "${DRY_RUN}" -eq 1 ]]; then
+    info "--dry-run のため、何も変更していません"
+    return 0
+  fi
+  if [[ "${ASSUME_YES}" -ne 1 ]]; then
+    if [ ! -t 0 ]; then
+      error "非対話環境のため確認できません。続けるには -y を付けてください（何も変更していません）"
+      return 1
+    fi
+    if ! confirm "上記を削除しますか？"; then
+      info "中止しました"
+      return 0
+    fi
+  fi
+
+  # 1. プラグインの記録を外す（記録がなければ何もしない）
+  rc=0; out="$( (cd "${run_dir}" && claude plugin uninstall "${id}" --scope "${scope}" --json) 2>&1 )" || rc=$?
+  if [[ ${rc} -ne 0 ]] && ! grep -q 'not_installed' <<<"${out}"; then
+    error "プラグインの記録を外せませんでした: ${out}"
+    return 1
+  fi
+  success "プラグインの記録を外しました（${scope}）"
+
+  # 2. 登録を外す（記録がなければ何もしない）
+  rc=0; out="$( (cd "${run_dir}" && claude plugin marketplace remove "${market}" --scope "${scope}" --json) 2>&1 )" || rc=$?
+  if [[ ${rc} -ne 0 ]] && ! grep -q 'not_configured' <<<"${out}"; then
+    error "登録を外せませんでした: ${out}"
+    return 1
+  fi
+
+  # 3. コピー先：登録がもう指していないときだけ消す
+  if grep -q "\"name\":[[:space:]]*\"${market}\"" <<<"$(mkt_list)"; then
+    warn "登録が残っているため、コピー先は消しません: ${dest}"
+    warn "  残りのスコープ（別の場所の登録）を外すと、消せます"
+    kept=1
+  elif [[ -d "${dest}" ]]; then
+    if [[ "$(abs_dir "${dest}")" == "${root}" ]]; then
+      warn "コピー元そのものなので、消しません: ${dest}"
+    elif [[ -d "${dest}/.git" ]]; then
+      warn ".git があるため、コピー先は消しません: ${dest}"
+      kept=1
+    elif [[ ! -f "${dest}/.claude-plugin/marketplace.json" ]]; then
+      warn "このプラグインのコピーと確認できないため、消しません: ${dest}"
+      kept=1
+    else
+      local item
+      for item in ${PAYLOAD_ITEMS}; do rm -rf "${dest:?}/${item}"; done
+      if rmdir "${dest}" 2>/dev/null; then
+        success "コピー先を消しました: ${dest}"
+      else
+        warn "コピー先に別のものが残っているため、フォルダは残しました: ${dest}"
+        kept=1
+      fi
+    fi
+  fi
+
+  # 4. このプラグインの記録が 0 件のときだけ、キャッシュを消す
+  if grep -q "\"id\":[[:space:]]*\"${id}\"" <<<"$(plugin_list)"; then
+    warn "ほかのスコープに記録が残っているため、キャッシュは残しました"
+    kept=1
+  elif [[ -d "${cache_root}" ]]; then
+    rm -rf "${cache_root}"
+    success "キャッシュを消しました: ${cache_root}"
+  fi
+
+  if [[ "${kept}" -eq 0 ]]; then
+    success "アンインストールが完了しました: ${id}（${scope}）"
+  else
+    warn "一部を残しました（上の表示を確認してください）"
+  fi
+  info "起動中の Claude Code では /reload-plugins を入力するか、起動し直してください"
+  return 0
+}
+
 # ─── エントリポイント ─────────────────────────────────────────────────────────
 main() {
   # 引数解析
@@ -228,6 +348,7 @@ main() {
         MODE="target"
         if [[ $# -lt 2 || "$2" == -* ]]; then error "--target にはディレクトリを指定してください"; exit 1; fi
         TARGET_DIR="$2"; shift ;;
+      --uninstall) UNINSTALL=1 ;;
       --zip)
         ZIP_MODE=1
         if [[ $# -gt 1 && "$2" != -* ]]; then ZIP_OUT="$2"; shift; fi ;;
@@ -241,6 +362,14 @@ main() {
   done
   if [[ "${ZIP_MODE}" -eq 1 && -n "${MODE}" ]]; then
     error "--zip は --user / --project / --target と同時に指定できません"
+    exit 1
+  fi
+  if [[ "${ZIP_MODE}" -eq 1 && "${UNINSTALL}" -eq 1 ]]; then
+    error "--zip と --uninstall は同時に指定できません"
+    exit 1
+  fi
+  if [[ "${UNINSTALL}" -eq 1 && "${REGISTER}" -eq 0 ]]; then
+    error "--uninstall と --no-register は同時に指定できません"
     exit 1
   fi
   [[ -n "${MODE}" ]] || MODE="user"
@@ -265,6 +394,13 @@ main() {
     ver="$(json_first_string "${root}/.claude-plugin/plugin.json" version)"
     if [[ -z "${ver}" ]]; then error "版を plugin.json から読み取れませんでした"; exit 1; fi
     build_zip "${root}" "${ver}" || exit 1
+    exit 0
+  fi
+
+  # --uninstall は、このプラグインだけを外して終わる
+  if [[ "${UNINSTALL}" -eq 1 ]]; then
+    local un_mode="${MODE}"
+    uninstall_plugin "${root}" "${market_name}" "${plugin_name}" "${un_mode}" "${PROJECT_DIR}" "${TARGET_DIR}" || exit 1
     exit 0
   fi
 

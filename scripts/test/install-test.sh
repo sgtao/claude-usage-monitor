@@ -108,6 +108,119 @@ else
   ng "--dry-run で ZIP を作ってしまった（または失敗した）"
 fi
 
+# ─── M2: --uninstall（隔離した HOME と CLAUDE_CONFIG_DIR で動かす） ──────────────
+# 実際の設定は触らない。claude は ~/.local/bin にあり、PATH を絞っても見つかる。
+iso_new() { ISO="$(mktemp -d "${TMP}/iso.XXXX")"; mkdir -p "${ISO}/home" "${ISO}/proj" "${ISO}/neutral"; }
+iso_run() { ( cd "${ISO}/neutral" && env HOME="${ISO}/home" CLAUDE_CONFIG_DIR="${ISO}/fakehome/.claude" "$@" ); }
+# 登録やインストール記録がまだ残っているか（0 = 残っている）
+user_left() {
+  grep -qs -E 'usage-monitor@claude-usage-monitor|"claude-usage-monitor"' \
+    "${ISO}/fakehome/.claude/settings.json" "${ISO}/fakehome/.claude/plugins/installed_plugins.json" \
+    "${ISO}/fakehome/.claude/plugins/known_marketplaces.json"
+}
+user_copy()  { [[ -e "${ISO}/fakehome/.claude/plugins/claude-usage-monitor" ]]; }
+user_cache() { [[ -e "${ISO}/fakehome/.claude/plugins/cache/claude-usage-monitor" ]]; }
+proj_left()  { grep -qs -E 'usage-monitor@claude-usage-monitor|"claude-usage-monitor"' "${ISO}/proj/.claude/settings.json"; }
+proj_copy()  { [[ -e "${ISO}/proj/.claude/plugins/claude-usage-monitor" ]]; }
+# 設定ファイルの指紋（claude 自身が書くバックアップや .claude.json は含めない）
+snap() {
+  ( cd "${ISO}" && shasum home/.claude/settings.json proj/.claude/settings.json \
+      home/.claude/plugins/installed_plugins.json home/.claude/plugins/known_marketplaces.json 2>/dev/null ) \
+    | sed 's|  | |' ; ( cd "${ISO}" && ls -d home/.claude/plugins/claude-usage-monitor proj/.claude/plugins/claude-usage-monitor 2>/dev/null )
+}
+
+echo "[5] --uninstall（user）で、プラグイン・登録・コピー先・キャッシュが消える"
+iso_new
+if iso_run bash "${INSTALL}" -y >/dev/null 2>&1 && user_left; then
+  iso_run bash "${INSTALL}" --uninstall -y >"${ISO}/u.log" 2>&1; rc=$?
+  if [[ ${rc} -eq 0 ]] && ! user_left && ! user_copy && ! user_cache; then
+    ok "user の削除で、設定・記録・コピー先・キャッシュが残らない"
+  else
+    ng "user の削除後に残ったもの（終了 ${rc}、設定 $(user_left && echo 残り || echo なし)、コピー $(user_copy && echo 残り || echo なし)、キャッシュ $(user_cache && echo 残り || echo なし)）"
+  fi
+else
+  ng "事前のインストールができなかった"
+fi
+
+echo "[6] user と project の両方があるとき、片方を消しても残す側が壊れない"
+iso_new
+iso_run bash "${INSTALL}" -y >/dev/null 2>&1
+iso_run bash "${INSTALL}" --project "${ISO}/proj" -y >/dev/null 2>&1
+user_before="$(shasum "${ISO}/fakehome/.claude/settings.json" | cut -c1-40)"
+iso_run bash "${INSTALL}" --uninstall --project "${ISO}/proj" -y >"${ISO}/p.log" 2>&1; rc=$?
+user_after="$(shasum "${ISO}/fakehome/.claude/settings.json" | cut -c1-40)"
+if [[ ${rc} -eq 0 ]] && ! proj_left && [[ "${user_before}" == "${user_after}" ]] \
+   && grep -qs 'usage-monitor@claude-usage-monitor' "${ISO}/fakehome/.claude/plugins/installed_plugins.json" \
+   && iso_run claude plugin list --json | grep -q '"errors"' ; then
+  ng "残す側に読み込みエラーがある（項目 errors）"
+elif [[ ${rc} -eq 0 ]] && ! proj_left && [[ "${user_before}" == "${user_after}" ]] \
+   && grep -qs 'usage-monitor@claude-usage-monitor' "${ISO}/fakehome/.claude/plugins/installed_plugins.json"; then
+  ok "project の削除で、user の設定と記録が変わらない"
+else
+  ng "project の削除で、残す側が変わった、または終了コードが ${rc}"
+fi
+# 登録が user 側でまだ使われているので、コピーは残る（登録が指すフォルダは消さない）
+if proj_copy && grep -q '消しません' "${ISO}/p.log"; then ok "登録が残るあいだは、project のコピー先を消さない（理由を表示）"; else ng "登録が残っているのに project のコピー先を消した"; fi
+iso_run bash "${INSTALL}" --uninstall -y >/dev/null 2>&1
+iso_run bash "${INSTALL}" --uninstall --project "${ISO}/proj" -y >/dev/null 2>&1
+if ! user_left && ! user_copy && ! proj_left && ! proj_copy; then
+  ok "両方を消したあと、残るものがない"
+else
+  ng "両方を消したあと、残ったもの（user $(user_left && echo 残り || echo なし)、project のコピー $(proj_copy && echo 残り || echo なし)）"
+fi
+
+echo "[7] 2 回目の実行は終了コード 0 で、何も変えない"
+iso_new
+iso_run bash "${INSTALL}" -y >/dev/null 2>&1
+iso_run bash "${INSTALL}" --uninstall -y >/dev/null 2>&1
+before="$(snap)"
+iso_run bash "${INSTALL}" --uninstall -y >"${ISO}/again.log" 2>&1; rc=$?
+if [[ ${rc} -eq 0 && "${before}" == "$(snap)" ]]; then
+  ok "2 回目も終了コード 0、設定の指紋が一致"
+else
+  ng "2 回目の実行（終了 ${rc}）で変わった"
+fi
+
+echo "[8] 端末でなく -y もないときは、何も変えず終了コード 1"
+iso_new
+iso_run bash "${INSTALL}" -y >/dev/null 2>&1
+before="$(snap)"
+iso_run bash "${INSTALL}" --uninstall </dev/null >"${ISO}/nt.log" 2>&1; rc=$?
+if [[ ${rc} -eq 1 && "${before}" == "$(snap)" ]] && user_left && grep -q '非対話' "${ISO}/nt.log"; then
+  ok "端末でない実行は、確認なしでは何もしない"
+else
+  ng "端末でない実行（終了 ${rc}）で変わった、または確認なしで消した"
+fi
+
+echo "[9] --dry-run は何も変えない"
+before="$(snap)"
+iso_run bash "${INSTALL}" --uninstall --dry-run >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 0 && "${before}" == "$(snap)" ]] && user_left; then
+  ok "--dry-run の前後で指紋が一致"
+else
+  ng "--dry-run（終了 ${rc}）で変わった"
+fi
+
+echo "[10] claude がないときは、何も消さず終了コード 1"
+before="$(snap)"
+iso_run env PATH="${ISO}/nobin:/usr/bin:/bin" bash "${INSTALL}" --uninstall -y >"${ISO}/nc.log" 2>&1; rc=$?
+if [[ ${rc} -eq 1 && "${before}" == "$(snap)" ]] && grep -q 'claude' "${ISO}/nc.log" && ! grep -q '不明な引数' "${ISO}/nc.log"; then
+  ok "claude がなければ何も変えない"
+else
+  ng "claude がないのに変わった、または終了コード ${rc}"
+fi
+
+echo "[11] コピー先に .git があれば消さない"
+iso_new
+iso_run bash "${INSTALL}" -y >/dev/null 2>&1
+mkdir -p "${ISO}/fakehome/.claude/plugins/claude-usage-monitor/.git"
+iso_run bash "${INSTALL}" --uninstall -y >/dev/null 2>&1; rc=$?
+if [[ ${rc} -eq 0 ]] && user_copy && ! user_left; then
+  ok ".git のあるコピー先は残し、登録は消した"
+else
+  ng ".git のあるコピー先の扱いが不合格（終了 ${rc}）"
+fi
+
 echo ""
 echo "結果: ${pass} 件合格、${fail} 件不合格"
 [[ "${fail}" -eq 0 ]]
