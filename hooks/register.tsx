@@ -222,6 +222,8 @@ export const register: Register = on => {
               <Text dimColor>]</Text>
             </Text>
             <Text color={ul.color}>{ul.percent}</Text>
+            <Text dimColor> / </Text>
+            <Text>{ul.limit}</Text>
           </Box>
         ) : null}
         <Box gap={1}>

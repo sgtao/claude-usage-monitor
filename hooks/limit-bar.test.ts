@@ -92,7 +92,7 @@ test('Y1: the whole band with a rate-limit row, the ul row and the lim text', as
   await cmd($, 'limit 1M')
   await turn($, { input_tokens: 100_000, output_tokens: 61_700, cache_read_input_tokens: 5000 })
   expect(await band($)).toBe(
-    `USAGE MONITOR■ account ■ this session █ free x5h[${B(43)}]10.0%+0.0%⟳ 5h00mul[${B(43)}]16.1%ses166.7ktok │in 100.0kout 61.7kcache 5.0k│ cost $1.00│ lim 161.7k / 1.0Mengine-row`,
+    `USAGE MONITOR■ account ■ this session █ free x5h[${B(43)}]10.0%+0.0%⟳ 5h00mul[${B(43)}]16.1% / 1.0Mses166.7ktok │in 100.0kout 61.7kcache 5.0k│ cost $1.00│ lim 161.7k / 1.0Mengine-row`,
   )
 })
 
@@ -184,7 +184,7 @@ test('Y4: without rate limits, ul takes the place of the waiting line and grows 
   expect(await band($)).toContain(WAITING)
   await cmd($, 'limit 10M')
   expect(await band($)).toBe(
-    `USAGE MONITOR■ account ■ this session █ free xul[${B(43)}]0.0%ses0tok │in 0out 0cache 0│ cost $1.00│ lim 0 / 10.0Mengine-row`,
+    `USAGE MONITOR■ account ■ this session █ free xul[${B(43)}]0.0% / 10.0Mses0tok │in 0out 0cache 0│ cost $1.00│ lim 0 / 10.0Mengine-row`,
   )
   await turn($, { input_tokens: 5_000_000 })
   const r = await ulRow($)

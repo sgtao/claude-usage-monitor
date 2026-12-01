@@ -102,7 +102,7 @@ export const limitBar = (
   used: number,
   limit: number,
   width: number,
-): { filled: number; free: number; percent: string; color: string } => {
+): { filled: number; free: number; percent: string; limit: string; color: string } => {
   const filled =
     used === 0 ? 0 : used >= limit ? width : Math.min(width - 1, Math.max(1, Math.round((used * width) / limit)))
   const tenths = Math.floor((used * 1000) / limit)
@@ -110,6 +110,7 @@ export const limitBar = (
     filled,
     free: width - filled,
     percent: `${(tenths / 10).toFixed(1)}%`,
+    limit: compact(limit),
     color: limitColor(limitLine(used, limit)) ?? 'magenta',
   }
 }
