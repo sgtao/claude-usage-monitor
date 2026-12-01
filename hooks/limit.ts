@@ -82,12 +82,12 @@ export const compact = (n: number): string =>
 
 /**
  * 上限に対する行。割合は丸める前の値で 80% を判定し、表示は小数 1 桁。
- * 例：`lim 161.7k / 1.0M`
+ * 例：`limit 161.7k / 1.0M`
  */
 export const limitLine = (used: number, limit: number): { text: string; warn: boolean; over: boolean } => {
   const ratio = (used / limit) * 100
   return {
-    text: `lim ${compact(used)} / ${compact(limit)}`,
+    text: `limit ${compact(used)} / ${compact(limit)}`,
     warn: ratio > WARN_PERCENT,
     over: ratio > OVER_PERCENT,
   }
