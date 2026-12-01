@@ -279,6 +279,21 @@ else
   ng "インストールの 5 通りのどれかが期待と違う"
 fi
 
+echo "[17] install.ps1 は BOM 付き UTF-8 で、ZIP に Compress-Archive を使わない（Windows の区切り問題を避ける）"
+ps1="${ROOT}/scripts/install.ps1"
+if [[ "$(head -c 3 "${ps1}" | od -An -tx1 | tr -d ' \n')" == "efbbbf" ]] \
+   && ! grep -q 'Compress-Archive' "${ps1}" && grep -q 'ZipFileExtensions' "${ps1}"; then
+  ok "BOM あり、ZIP は ZipArchive で作る"
+else
+  ng "install.ps1 の BOM または ZIP の作り方が合格しない"
+fi
+echo "[18] install.ps1 の主な機能が揃っている（構文の検査は Windows で行う）"
+missing=""
+for word in '-Project' '-Target' '-Uninstall' '-Zip' '-Status' '-Yes' '-NoRegister' '-DryRun' 'function Uninstall-Plugin' 'function Show-Status' 'function New-PluginZip'; do
+  grep -q -- "${word}" "${ps1}" || missing="${missing} ${word}"
+done
+if [[ -z "${missing}" ]]; then ok "機能の一覧が揃う"; else ng "足りないもの:${missing}"; fi
+
 echo ""
 echo "結果: ${pass} 件合格、${fail} 件不合格"
 [[ "${fail}" -eq 0 ]]
