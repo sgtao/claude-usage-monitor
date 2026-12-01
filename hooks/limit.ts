@@ -49,6 +49,7 @@ export type Command =
   | { kind: 'toggle' }
   | { kind: 'show' }
   | { kind: 'off' }
+  | { kind: 'on' }
   | { kind: 'set'; value: number }
   | { kind: 'invalid'; note: string }
   | { kind: 'usage' }
@@ -68,6 +69,7 @@ export const parseCommand = (args: string): Command => {
   if (word !== 'limit') return { kind: 'usage' }
   if (rest === '') return { kind: 'show' }
   if (toHalf(rest).toLowerCase() === 'off') return { kind: 'off' }
+  if (toHalf(rest).toLowerCase() === 'on') return { kind: 'on' }
 
   const value = readValue(rest)
   if (value.kind === 'ok') return { kind: 'set', value: value.value }

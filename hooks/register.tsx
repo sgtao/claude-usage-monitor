@@ -23,7 +23,14 @@ const isHidden = atom({ plugin: 'usage-monitor', key: 'isHidden' } as const, fal
 const limitCommand = atom({ plugin: 'usage-monitor', key: 'limitCommand' } as const, null)
 
 const USAGE =
-  '使い方：/usage-monitor（表示の切り替え）、/usage-monitor limit 10M、/usage-monitor limit off、/usage-monitor limit（確認）'
+  '使い方：/usage-monitor（表示の切り替え）、/usage-monitor limit 10M、/usage-monitor limit off、/usage-monitor limit on、/usage-monitor limit（確認）'
+
+/** `limit on` で戻す値がないときの返答。 */
+const GUIDE = '戻す上限がありません。/usage-monitor limit 10M のように指定してください。'
+
+/** 上限を指定したときの返答。帯が非表示なら、その旨を足す。 */
+const setReply = (value: number, hidden: boolean): string =>
+  `上限を ${compact(value)} にしました。${hidden ? '帯は非表示です。' : ''}`
 
 const LABEL: Record<string, string> = {
   five_hour: '5h',
@@ -88,7 +95,11 @@ const limitStatus = async ($: any): Promise<string> => {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'usage-monitor', description: 'USAGE MONITOR の表示/非表示を切り替え' })
+    await $.command.register({
+      name: 'usage-monitor',
+      description: 'USAGE MONITOR の表示/非表示を切り替え',
+      argumentHint: '[limit [10M|on|off]]',
+    })
     const usage = await $.session.usage()
     await update($, limits, () => usage.rateLimits)
     // Starting again in the same session keeps the existing baselines (only a new window resets them).
@@ -244,12 +255,34 @@ export const register: Register = on => {
       case 'show':
         return { text: await limitStatus($) }
       case 'off':
-        await update($, limitCommand, () => ({ kind: 'off' as const }))
+        // 直前の値を覚えておき、`limit on` で戻せるようにする（off を続けても残す）。
+        await update($, limitCommand, p => ({
+          kind: 'off' as const,
+          last: p?.kind === 'set' ? p.value : p?.kind === 'off' ? p.last : undefined,
+        }))
         return { text: 'lim の行を消しました。' }
+      case 'on': {
+        const cur: LimitCommand = await read($, limitCommand)
+        if (cur !== null && cur.kind === 'off') {
+          if (cur.last !== undefined) {
+            const value = cur.last
+            await update($, limitCommand, () => ({ kind: 'set' as const, value }))
+            return { text: setReply(value, await read($, isHidden)) }
+          }
+          // 覚えた値がなければ、指定をなくして環境変数に戻す。
+          await update($, limitCommand, () => null)
+          const setting = await effectiveLimit($)
+          if (setting.kind === 'ok') return { text: setReply(setting.value, await read($, isHidden)) }
+          if (setting.kind === 'invalid') return { text: setting.note }
+          return { text: GUIDE }
+        }
+        // 解除中でないときは、何も変えず確認の返答を返す。
+        const status = await limitStatus($)
+        return { text: status === '上限：なし' ? GUIDE : status }
+      }
       case 'set': {
         await update($, limitCommand, () => ({ kind: 'set' as const, value: c.value }))
-        const hidden = await read($, isHidden)
-        return { text: `上限を ${compact(c.value)} にしました。${hidden ? '帯は非表示です。' : ''}` }
+        return { text: setReply(c.value, await read($, isHidden)) }
       }
       case 'invalid':
         return { text: `${c.note}\n指定は変えていません。` }
