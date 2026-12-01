@@ -110,8 +110,8 @@ fi
 
 # ─── M2: --uninstall（隔離した HOME と CLAUDE_CONFIG_DIR で動かす） ──────────────
 # 実際の設定は触らない。claude は ~/.local/bin にあり、PATH を絞っても見つかる。
-iso_new() { ISO="$(mktemp -d "${TMP}/iso.XXXX")"; mkdir -p "${ISO}/home" "${ISO}/proj" "${ISO}/neutral"; }
-iso_run() { ( cd "${ISO}/neutral" && env HOME="${ISO}/home" CLAUDE_CONFIG_DIR="${ISO}/fakehome/.claude" "$@" ); }
+iso_new() { ISO="$(mktemp -d "${TMP}/iso.XXXX")"; mkdir -p "${ISO}/fakehome" "${ISO}/proj" "${ISO}/neutral"; }
+iso_run() { ( cd "${ISO}/neutral" && env HOME="${ISO}/fakehome" CLAUDE_CONFIG_DIR="${ISO}/fakehome/.claude" "$@" ); }
 # 登録やインストール記録がまだ残っているか（0 = 残っている）
 user_left() {
   grep -qs -E 'usage-monitor@claude-usage-monitor|"claude-usage-monitor"' \
@@ -124,9 +124,9 @@ proj_left()  { grep -qs -E 'usage-monitor@claude-usage-monitor|"claude-usage-mon
 proj_copy()  { [[ -e "${ISO}/proj/.claude/plugins/claude-usage-monitor" ]]; }
 # 設定ファイルの指紋（claude 自身が書くバックアップや .claude.json は含めない）
 snap() {
-  ( cd "${ISO}" && shasum home/.claude/settings.json proj/.claude/settings.json \
-      home/.claude/plugins/installed_plugins.json home/.claude/plugins/known_marketplaces.json 2>/dev/null ) \
-    | sed 's|  | |' ; ( cd "${ISO}" && ls -d home/.claude/plugins/claude-usage-monitor proj/.claude/plugins/claude-usage-monitor 2>/dev/null )
+  ( cd "${ISO}" && shasum fakehome/.claude/settings.json proj/.claude/settings.json \
+      fakehome/.claude/plugins/installed_plugins.json fakehome/.claude/plugins/known_marketplaces.json 2>/dev/null ) \
+    | sed 's|  | |' ; ( cd "${ISO}" && ls -d fakehome/.claude/plugins/claude-usage-monitor proj/.claude/plugins/claude-usage-monitor 2>/dev/null )
 }
 
 echo "[5] --uninstall（user）で、プラグイン・登録・コピー先・キャッシュが消える"
