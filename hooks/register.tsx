@@ -3,7 +3,7 @@ import type { Register } from 'claude-code'
 
 import type { Limit, LimitCommand, Tokens } from '../types'
 
-import { compact, limitColor, limitLine, parseCommand, parseLimit, type LimitSetting } from './limit'
+import { compact, limitBar, limitColor, limitLine, parseCommand, parseLimit, type LimitSetting } from './limit'
 import { nextBaseline, type Baseline } from './usage'
 
 // compact lives in limit.ts; re-exported so existing imports keep working.
@@ -156,6 +156,11 @@ export const register: Register = on => {
     const limitRow = limitSetting.kind === 'ok'
       ? limitLine(t.input + t.output + t.cacheWrite, limitSetting.value)
       : { text: '', warn: false, over: false }
+    // 横棒の行（ul）。上限があるときだけ出す。使用量は lim の行と同じ数え方。
+    const ul =
+      limitSetting.kind === 'ok'
+        ? limitBar(t.input + t.output + t.cacheWrite, limitSetting.value, width)
+        : null
 
     return (
       <Box flexDirection="column" borderStyle="round" paddingX={1}>
@@ -172,7 +177,8 @@ export const register: Register = on => {
           <Button key="hide" label="x" onPress={() => update($, isHidden, () => true)} />
         </Box>
         {lim.length === 0 ? (
-          <Text dimColor>waiting for the first rate-limit reading…</Text>
+          // 上限の横棒（ul）を出すときは、待ちの文を隠す。
+          ul === null ? <Text dimColor>waiting for the first rate-limit reading…</Text> : null
         ) : (
           lim.map(l => {
             const g = gain(l)
@@ -195,6 +201,18 @@ export const register: Register = on => {
             )
           })
         )}
+        {ul !== null ? (
+          <Box key="ul" gap={1}>
+            <Text bold>ul</Text>
+            <Text>
+              <Text dimColor>[</Text>
+              <Text color={ul.color}>{BAR.repeat(ul.filled)}</Text>
+              <Text dimColor>{BAR.repeat(ul.free)}</Text>
+              <Text dimColor>]</Text>
+            </Text>
+            <Text color={ul.color}>{ul.percent}</Text>
+          </Box>
+        ) : null}
         <Box gap={1}>
           <Text bold>ses</Text>
           <Text color="magenta">{compact(total)}</Text>

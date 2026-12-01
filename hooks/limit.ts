@@ -91,6 +91,27 @@ export const limitLine = (used: number, limit: number): { text: string; warn: bo
   }
 }
 
+/**
+ * 横棒の行（ul）。満ちたマスは使用量が 0 なら 0、上限以上なら全部、それ以外は 1 以上 width − 1 以下
+ * （0 より大きいのに 1 マスも出ない、または 100% 未満で満杯に見える、を防ぐ）。
+ * 割合は小数 1 桁で切り捨てる。色は lim の行と同じ判定（80% 超は橙、100% 超は赤、他は magenta）。
+ */
+export const limitBar = (
+  used: number,
+  limit: number,
+  width: number,
+): { filled: number; free: number; percent: string; color: string } => {
+  const filled =
+    used === 0 ? 0 : used >= limit ? width : Math.min(width - 1, Math.max(1, Math.round((used * width) / limit)))
+  const tenths = Math.floor((used * 1000) / limit)
+  return {
+    filled,
+    free: width - filled,
+    percent: `${(tenths / 10).toFixed(1)}%`,
+    color: limitColor(limitLine(used, limit)) ?? 'magenta',
+  }
+}
+
 /** 行の色：100% 超は赤、80% 超は橙（ちょうど 100% は橙のまま）。80% 以下は既定の色。 */
 export const limitColor = (line: { warn: boolean; over: boolean }): string | undefined => {
   if (line.over) return 'red'
