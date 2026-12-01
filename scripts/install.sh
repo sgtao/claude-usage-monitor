@@ -9,6 +9,7 @@
 #   bash scripts/install.sh                     # ユーザー: ~/.claude/plugins へコピー → user スコープで登録
 #   bash scripts/install.sh --project [DIR]     # リポジトリ: DIR(省略時はカレント)/.claude/plugins へコピー → project スコープで登録
 #   bash scripts/install.sh --target DIR        # 任意: DIR へコピー → user スコープで登録
+#   bash scripts/install.sh --zip [FILE]        # Claude Desktop にアップロードする ZIP を作る（既定: dist/usage-monitor-<版>.zip）
 #   bash scripts/install.sh --help              # ヘルプ表示
 #
 # Options:
@@ -30,6 +31,9 @@ TARGET_DIR=""      # --target のコピー先
 ASSUME_YES=0       # -y / --yes で 1
 DRY_RUN=0          # --dry-run で 1
 REGISTER=1         # --no-register で 0
+ZIP_MODE=0         # --zip で 1（Claude Desktop にアップロードする ZIP を作る）
+ZIP_OUT=""         # --zip の出力先（省略時は dist/usage-monitor-<版>.zip）
+ZIP_ITEMS=".claude-plugin hooks types docs scripts assets README.md README.ja.md LICENSE"   # ZIP に入れるもの
 
 # ─── 色定義（TTY 時のみ有効） ─────────────────────────────────────────────────
 if [ -t 1 ]; then
@@ -54,6 +58,7 @@ Usage:
   bash scripts/install.sh                  ~/.claude/plugins へコピーし、user スコープで登録
   bash scripts/install.sh --project [DIR]  DIR(省略時はカレント)/.claude/plugins へコピーし、project スコープで登録
   bash scripts/install.sh --target DIR     DIR へコピーし、user スコープで登録
+  bash scripts/install.sh --zip [FILE]     Claude Desktop にアップロードする ZIP を作る（既定: dist/usage-monitor-<版>.zip）
   bash scripts/install.sh --help           このヘルプを表示
 
 Options:
@@ -117,6 +122,95 @@ copy_payload() {
   done
 }
 
+# ─── ZIP の作成（Claude Desktop の Customize > Plugins > Upload plugin 用） ────
+# 作業ツリーの内容から、上位フォルダ claude-usage-monitor/ を 1 段にした ZIP を作る。
+# 作る前に validate（claude があるとき）、作ったあとに中身を確かめる。不合格なら ZIP を残さない。
+build_zip() {
+  local root="$1" version="$2" out stage item top="claude-usage-monitor" list
+
+  command -v zip &>/dev/null || { error "zip コマンドが見つかりません。ZIP は作りません"; return 1; }
+
+  out="${ZIP_OUT:-${root}/dist/usage-monitor-${version}.zip}"
+  case "${out}" in
+    /*) ;;
+    *)  out="$(pwd -P)/${out}" ;;
+  esac
+
+  # 配布する内容に未コミットの変更があれば確認する（端末でなく -y もなければ止める）
+  if git -C "${root}" rev-parse --is-inside-work-tree &>/dev/null; then
+    if [[ -n "$(git -C "${root}" status --porcelain -- ${ZIP_ITEMS} 2>/dev/null)" ]]; then
+      warn "配布する内容に未コミットの変更があります（ZIP には作業中の内容が入ります）"
+      if [[ "${DRY_RUN}" -eq 0 && "${ASSUME_YES}" -ne 1 ]]; then
+        if [ ! -t 0 ]; then
+          error "非対話環境のため確認できません。続けるには -y を付けてください"
+          return 1
+        fi
+        confirm "このまま ZIP を作りますか？" || { info "中止しました"; return 0; }
+      fi
+    fi
+  fi
+
+  info "作成先      : ${out}（版 ${version}）"
+  if [[ "${DRY_RUN}" -eq 1 ]]; then
+    info "--dry-run のため、何も作っていません"
+    return 0
+  fi
+
+  stage="$(mktemp -d)"
+  mkdir -p "${stage}/${top}"
+  for item in ${ZIP_ITEMS}; do
+    [[ -e "${root}/${item}" ]] || continue
+    cp -R "${root}/${item}" "${stage}/${top}/"
+  done
+  # 自動生成の型定義と、テストは ZIP に入れない
+  rm -rf "${stage}/${top}/.claude-plugin/types" "${stage}/${top}/scripts/test"
+
+  if command -v claude &>/dev/null; then
+    if ! ( cd "${stage}" && claude plugin validate "${top}" ) >"${stage}/validate.log" 2>&1; then
+      cat "${stage}/validate.log" >&2
+      error "validate が不合格のため、ZIP を作りませんでした"
+      rm -rf "${stage}"
+      return 1
+    fi
+    success "validate 合格"
+  else
+    warn "claude が見つからないため validate は実行しません（構成だけ確かめます）"
+  fi
+
+  mkdir -p "$(dirname "${out}")"
+  rm -f "${out}"
+  if ! ( cd "${stage}" && zip -q -r -X "${out}" "${top}" ); then
+    error "zip の作成に失敗しました"
+    rm -rf "${stage}"
+    return 1
+  fi
+  rm -rf "${stage}"
+
+  # 作った ZIP の中身を確かめる（不合格なら残さない）
+  list="$(zipinfo -1 "${out}")"
+  local problem=""
+  if ! grep -qx "${top}/.claude-plugin/plugin.json" <<<"${list}"; then
+    problem="${top}/.claude-plugin/plugin.json がありません"
+  elif grep -E -q '(^|/)(\.git|\.githooks)/|\.claude-plugin/types/|scripts/test/|(^|/)dist/|\.DS_Store$' <<<"${list}"; then
+    problem="入れないものが入っています"
+  elif [[ -n "$(awk -v t="${top}/" 'index($0, t) != 1' <<<"${list}")" ]]; then
+    problem="上位のフォルダが ${top} の 1 つではありません"
+  fi
+  if [[ -n "${problem}" ]]; then
+    rm -f "${out}"
+    error "ZIP の中身が不合格（${problem}）。ZIP は残しませんでした"
+    return 1
+  fi
+
+  local files size
+  files="$(grep -vc '/$' <<<"${list}" || true)"
+  size="$(du -h "${out}" | awk '{print $1}')"
+  success "ZIP を作成しました: ${out}（${files} ファイル、${size}）"
+  info "Claude Desktop：Customize > Plugins > Add > Upload plugin で、この ZIP を選んでください"
+  info "同じ名前の手元の版（user など）があると、そちらが優先されます。反映には /reload-plugins か起動し直しが必要です"
+  return 0
+}
+
 # ─── エントリポイント ─────────────────────────────────────────────────────────
 main() {
   # 引数解析
@@ -134,6 +228,9 @@ main() {
         MODE="target"
         if [[ $# -lt 2 || "$2" == -* ]]; then error "--target にはディレクトリを指定してください"; exit 1; fi
         TARGET_DIR="$2"; shift ;;
+      --zip)
+        ZIP_MODE=1
+        if [[ $# -gt 1 && "$2" != -* ]]; then ZIP_OUT="$2"; shift; fi ;;
       -y|--yes)      ASSUME_YES=1 ;;
       --no-register) REGISTER=0 ;;
       --dry-run)     DRY_RUN=1 ;;
@@ -142,6 +239,10 @@ main() {
     esac
     shift
   done
+  if [[ "${ZIP_MODE}" -eq 1 && -n "${MODE}" ]]; then
+    error "--zip は --user / --project / --target と同時に指定できません"
+    exit 1
+  fi
   [[ -n "${MODE}" ]] || MODE="user"
 
   # ソース（このリポジトリ）の検証と名前の取得
@@ -156,6 +257,15 @@ main() {
   if [[ -z "${plugin_name}" || -z "${market_name}" ]]; then
     error "プラグイン名・マーケットプレイス名を JSON から読み取れませんでした"
     exit 1
+  fi
+
+  # --zip は ZIP を作るだけで、コピーも登録もしない
+  if [[ "${ZIP_MODE}" -eq 1 ]]; then
+    local ver
+    ver="$(json_first_string "${root}/.claude-plugin/plugin.json" version)"
+    if [[ -z "${ver}" ]]; then error "版を plugin.json から読み取れませんでした"; exit 1; fi
+    build_zip "${root}" "${ver}" || exit 1
+    exit 0
   fi
 
   # モードごとの コピー先の親ディレクトリ / スコープ / claude 実行ディレクトリ

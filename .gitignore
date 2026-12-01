@@ -6,3 +6,6 @@
 .DS_Store
 .idea/
 .vscode/
+
+# 4. ZIP の出力（install.sh --zip）
+dist/
